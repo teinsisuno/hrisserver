@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HRIS Design System — Sample v2</title>
+<link rel="stylesheet" href="vendor/boxicons.min.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/demo.css">
+<script>
+  // Cegah kedip tema saat halaman dimuat
+  (function () {
+    var stored = localStorage.getItem('hris:theme')
+    var dark = stored ? stored === 'dark'
+      : window.matchMedia('(prefers-color-scheme: dark)').matches
+    document.documentElement.classList.toggle('dark', dark)
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  })()
+</script>
+</head>
+<body>
+
+<!-- ===================================================== HEADER DEMO --- -->
+<header class="ds-header">
+  <div class="ds-header__brand">
+    <span class="ds-header__mark">H</span>
+    HRIS Design System
+    <span class="ds-header__tag">sample v2</span>
+  </div>
+
+  <nav class="ds-jump" aria-label="Lompat ke bagian">
+    <a href="#warna">Warna</a>
+    <a href="#tipe">Tipografi</a>
+    <a href="#tombol">Tombol</a>
+    <a href="#form">Form</a>
+    <a href="#dropdown">Dropdown</a>
+    <a href="#combobox">Combobox</a>
+    <a href="#multi">Multi-select</a>
+    <a href="#layer">Drawer/Modal</a>
+    <a href="#tabel">Tabel</a>
+    <a href="#lain">Lain-lain</a>
+    <a href="#shell">Shell</a>
+    <a href="#login">Login</a>
+    <a href="#catatan">Catatan</a>
+  </nav>
+
+  <span class="ds-header__spacer"></span>
+
+  <button class="ui-btn ui-btn-secondary ui-btn-sm" data-theme-toggle aria-pressed="false" title="Ganti tema">
+    <i class="bx bx-moon"></i>
+    <span>Light / Dark</span>
+  </button>
+</header>
+
+<main class="ds-wrap">
+
+  <!-- ======================================================== HERO --- -->
+  <section class="ds-hero">
+    <h1>Design System HRIS v2 — untuk direview</h1>
+    <p>
+      Halaman ini adalah <strong>sample statis</strong> (HTML + CSS + JS tanpa build) dari design system
+      yang akan dipakai aplikasi baru. Yang berubah dari tampilan sekarang: ukuran, warna, dan kerapatan
+      <em>tetap sama</em> — yang diperbaiki adalah konsistensi, state (focus/hover/error), keterbacaan tabel,
+      dan pola interaksi supaya tidak perlu berpindah halaman.
+    </p>
+    <div class="ds-hero__meta">
+      <span class="ui-badge ui-badge-primary">1366 × 768</span>
+      <span class="ui-badge ui-badge-neutral">Light + Dark</span>
+      <span class="ui-badge ui-badge-neutral">Kontrol 36px</span>
+      <span class="ui-badge ui-badge-neutral">Radius 6px</span>
+      <span class="ui-badge ui-badge-neutral">Tanpa dependensi JS</span>
+    </div>
+  </section>
+
+  <!-- ======================================================= WARNA --- -->
+  <section class="ds-section" id="warna">
+    <div class="ds-section__head">
+      <span class="ds-section__num">01</span>
+      <h2 class="ds-section__title">Warna &amp; token permukaan</h2>
+      <p class="ds-section__desc">Tiga lapis: permukaan, tinta, dan garis. Semua komponen mengambil dari sini.</p>
+    </div>
+
+    <div class="ds-card">
+      <div class="ds-card__title"><i class="bx bx-palette"></i> Permukaan (surface)</div>
+      <div class="ds-grid ds-grid--4">
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--surface-page)"></div><span class="ds-swatch__name">--surface-page</span><span class="ds-spec">latar halaman</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--surface-card)"></div><span class="ds-swatch__name">--surface-card</span><span class="ds-spec">kartu &amp; kontrol</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--surface-panel)"></div><span class="ds-swatch__name">--surface-panel</span><span class="ds-spec">popover, drawer</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--surface-sunken)"></div><span class="ds-swatch__name">--surface-sunken</span><span class="ds-spec">header tabel</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--surface-hover)"></div><span class="ds-swatch__name">--surface-hover</span><span class="ds-spec">hover baris/opsi</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--surface-active)"></div><span class="ds-swatch__name">--surface-active</span><span class="ds-spec">aktif / chip netral</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--brand-soft)"></div><span class="ds-swatch__name">--brand-soft</span><span class="ds-spec">selected, badge</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--overlay)"></div><span class="ds-swatch__name">--overlay</span><span class="ds-spec">scrim drawer/modal</span></div>
+      </div>
+    </div>
+
+    <div class="ds-card">
+      <div class="ds-card__title"><i class="bx bx-droplet"></i> Merek &amp; status</div>
+      <div class="ds-grid ds-grid--4">
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--brand)"></div><span class="ds-swatch__name">--brand</span><span class="ds-spec">teal 700 / 400</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--success)"></div><span class="ds-swatch__name">--success</span><span class="ds-spec">aktif, lunas</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--warning)"></div><span class="ds-swatch__name">--warning</span><span class="ds-spec">menunggu, cuti</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--danger)"></div><span class="ds-swatch__name">--danger</span><span class="ds-spec">batal, tolak</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--info)"></div><span class="ds-swatch__name">--info</span><span class="ds-spec">informasi</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--ink-strong)"></div><span class="ds-swatch__name">--ink-strong</span><span class="ds-spec">judul</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--ink-muted)"></div><span class="ds-swatch__name">--ink-muted</span><span class="ds-spec">teks sekunder</span></div>
+        <div class="ds-swatch"><div class="ds-swatch__chip" style="background:var(--line)"></div><span class="ds-swatch__name">--line</span><span class="ds-spec">garis kontrol</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================================================== TIPOGRAFI --- -->
+  <section class="ds-section" id="tipe">
+    <div class="ds-section__head">
+      <span class="ds-section__num">02</span>
+      <h2 class="ds-section__title">Tipografi &amp; kerapatan</h2>
+      <p class="ds-section__desc">Roboto Condensed dipertahankan. Skala teks dipersempit jadi 6 ukuran saja.</p>
+    </div>
+
+    <div class="ds-grid ds-grid--2">
+      <div class="ds-card">
+        <div class="ds-card__title">Skala teks</div>
+        <div class="ds-type-row"><span style="font-size:var(--fs-2xl);font-weight:700;color:var(--ink-strong)">Judul halaman</span><span class="ds-spec">--fs-2xl 22 / 700</span></div>
+        <div class="ds-type-row"><span style="font-size:var(--fs-xl);font-weight:600;color:var(--ink-strong)">Judul bagian</span><span class="ds-spec">--fs-xl 18 / 600</span></div>
+        <div class="ds-type-row"><span style="font-size:var(--fs-lg);font-weight:600;color:var(--ink-strong)">Judul kartu</span><span class="ds-spec">--fs-lg 16 / 600</span></div>
+        <div class="ds-type-row"><span style="font-size:var(--fs-md)">Teks isi &amp; sel tabel</span><span class="ds-spec">--fs-md 14 / 400</span></div>
+        <div class="ds-type-row"><span style="font-size:var(--fs-sm);color:var(--ink-muted)">Label, tombol, kontrol</span><span class="ds-spec">--fs-sm 13</span></div>
+        <div class="ds-type-row"><span style="font-size:var(--fs-xs);color:var(--ink-muted)">Header tabel, bantuan</span><span class="ds-spec">--fs-xs 12</span></div>
+        <div class="ds-type-row"><span style="font-size:var(--fs-2xs);color:var(--ink-soft)">Meta, badge, satuan</span><span class="ds-spec">--fs-2xs 11</span></div>
+      </div>
+
+      <div class="ds-card">
+        <div class="ds-card__title">Token kerapatan (tidak berubah dari aplikasi sekarang)</div>
+        <div class="ds-ruler">
+          <div class="ds-ruler__item"><div class="ds-ruler__bar" style="height:32px"></div><span class="ds-spec">sm 32</span></div>
+          <div class="ds-ruler__item"><div class="ds-ruler__bar" style="height:36px;background:var(--brand);border-color:var(--brand)"></div><span class="ds-spec">md 36</span></div>
+          <div class="ds-ruler__item"><div class="ds-ruler__bar" style="height:44px"></div><span class="ds-spec">lg 44</span></div>
+          <div class="ds-ruler__item"><div class="ds-ruler__bar" style="height:8px"></div><span class="ds-spec">row 8</span></div>
+          <div class="ds-ruler__item"><div class="ds-ruler__bar" style="height:16px"></div><span class="ds-spec">gap 16</span></div>
+        </div>
+        <div class="ds-callout">
+          <i class="bx bx-info-circle"></i>
+          <span><strong>Kontrol default tetap 36px.</strong> Tidak ada kontrol 40–44px di area kerja — itu yang membuat tabel dan form terasa tidak sejajar di versi sekarang.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================= TOMBOL --- -->
+  <section class="ds-section" id="tombol">
+    <div class="ds-section__head">
+      <span class="ds-section__num">03</span>
+      <h2 class="ds-section__title">Tombol</h2>
+      <p class="ds-section__desc">6 varian × 3 ukuran. Varian <em>brand-soft</em> baru, untuk aksi sekunder yang menonjol.</p>
+    </div>
+
+    <div class="ds-card">
+      <div class="ds-row">
+        <button class="ui-btn ui-btn-primary">Simpan</button>
+        <button class="ui-btn ui-btn-secondary">Batal</button>
+        <button class="ui-btn ui-btn-brand-soft">Generate</button>
+        <button class="ui-btn ui-btn-ghost">Lewati</button>
+        <button class="ui-btn ui-btn-danger">Hapus</button>
+        <button class="ui-btn ui-btn-danger-soft">Tolak</button>
+        <button class="ui-btn ui-btn-success"><i class="bx bx-check"></i> Setujui</button>
+        <button class="ui-btn ui-btn-warning">Tinjau</button>
+      </div>
+      <div class="ds-row">
+        <button class="ui-btn ui-btn-primary ui-btn-sm">sm 32</button>
+        <button class="ui-btn ui-btn-primary">md 36</button>
+        <button class="ui-btn ui-btn-primary ui-btn-lg">lg 44</button>
+        <button class="ui-btn ui-btn-secondary ui-btn-sm"><i class="bx bx-export"></i> Ekspor</button>
+        <button class="ui-btn ui-btn-primary" disabled>Nonaktif</button>
+        <button class="ui-btn ui-btn-secondary ui-btn-sm" data-toast="Menyimpan…" data-toast-type="info">
+          <i class="bx bx-save"></i> Coba toast
+        </button>
+      </div>
+      <div class="ds-row">
+        <button class="ui-btn ui-btn-secondary ui-btn-icon" title="Filter"><i class="bx bx-filter-alt"></i></button>
+        <button class="ui-btn ui-btn-secondary ui-btn-icon" title="Kolom"><i class="bx bx-columns"></i></button>
+        <button class="ui-btn ui-btn-ghost ui-btn-icon" title="Muat ulang"><i class="bx bx-refresh"></i></button>
+        <span class="ds-spec">ui-btn-icon = 36×36</span>
+      </div>
+      <div class="ds-row">
+        <span class="ds-spec">Aksi dalam baris tabel:</span>
+        <button class="ui-row-action is-primary" title="Edit"><i class="bx bx-pencil"></i></button>
+        <button class="ui-row-action" title="Duplikat"><i class="bx bx-copy"></i></button>
+        <button class="ui-row-action is-danger" title="Hapus"><i class="bx bx-trash"></i></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= FORM --- -->
+  <section class="ds-section" id="form">
+    <div class="ds-section__head">
+      <span class="ds-section__num">04</span>
+      <h2 class="ds-section__title">Form &amp; field</h2>
+      <p class="ds-section__desc">Grid 12 kolom + satu pola field. Ini yang menghilangkan form “berantakan”.</p>
+    </div>
+
+    <div class="ds-card">
+      <div class="ui-form-section">
+        <div>
+          <div class="ui-form-section__title">Data departemen</div>
+          <div class="ui-form-section__desc">Kolom bertanda * wajib. Pesan error muncul di bawah field, bukan di atas.</div>
+        </div>
+
+        <div class="ui-form-grid">
+          <div class="ui-field ui-col-3">
+            <label class="ui-label ui-label-required" for="f-kode">Kode</label>
+            <input class="ui-control" id="f-kode" value="HRD" placeholder="Mis. HRD">
+            <span class="ui-hint">Maks. 10 karakter, unik per work base.</span>
+          </div>
+
+          <div class="ui-field ui-col-6">
+            <label class="ui-label ui-label-required" for="f-nama">Nama departemen</label>
+            <input class="ui-control" id="f-nama" value="Human Resource &amp; Development">
+          </div>
+
+          <div class="ui-field ui-col-3">
+            <label class="ui-label" for="f-kode2">Kode alternatif</label>
+            <input class="ui-control" id="f-kode2" placeholder="Opsional">
+          </div>
+
+          <div class="ui-field ui-col-6">
+            <label class="ui-label ui-label-required" for="f-email">Email penanggung jawab</label>
+            <div class="ui-control-wrap">
+              <i class="bx bx-envelope ui-control-icon"></i>
+              <input class="ui-control has-icon is-invalid" id="f-email" value="hrd@perusahaan" aria-invalid="true">
+            </div>
+            <span class="ui-error"><i class="bx bx-error-circle"></i> Format email tidak valid.</span>
+          </div>
+
+          <div class="ui-field ui-col-6">
+            <label class="ui-label" for="f-telepon">Telepon</label>
+            <div class="ui-control-wrap">
+              <input class="ui-control has-action" id="f-telepon" value="+62 823 1234 5678">
+              <button class="ui-control-action" type="button" title="Bersihkan"><i class="bx bx-x"></i></button>
+            </div>
+            <span class="ui-hint">Boleh kosong. Akan dirapikan otomatis.</span>
+          </div>
+
+          <div class="ui-field ui-col-12">
+            <label class="ui-label" for="f-catatan">Catatan</label>
+            <textarea class="ui-control ui-textarea" id="f-catatan" placeholder="Keterangan tambahan…"></textarea>
+          </div>
+
+          <div class="ui-field ui-col-12">
+            <label class="ui-label">Status</label>
+            <div class="ds-row">
+              <label class="ui-check-label"><input type="checkbox" class="ui-checkbox" checked> Departemen aktif</label>
+              <label class="ui-check-label"><input type="checkbox" class="ui-checkbox"> Tampilkan di laporan</label>
+              <label class="ui-check-label"><input type="checkbox" class="ui-checkbox"> Butuh persetujuan supervisor</label>
+            </div>
+          </div>
+
+          <div class="ui-field ui-col-12">
+            <label class="ui-label">Tipe</label>
+            <div class="ds-row">
+              <label class="ui-check-label"><input type="radio" name="tipe" class="ui-radio" checked> Operasional</label>
+              <label class="ui-check-label"><input type="radio" name="tipe" class="ui-radio"> Pendukung</label>
+              <label class="ui-check-label"><input type="radio" name="tipe" class="ui-radio"> Proyek</label>
+            </div>
+          </div>
+
+          <div class="ui-field ui-col-4">
+            <label class="ui-label">Notifikasi email</label>
+            <div class="ds-row">
+              <input type="checkbox" class="ui-switch" checked aria-label="Notifikasi email">
+              <span class="ui-text-sm">Kirim ringkasan harian</span>
+            </div>
+          </div>
+
+          <div class="ui-field ui-col-4">
+            <label class="ui-label" for="f-disabled">Field nonaktif</label>
+            <input class="ui-control" id="f-disabled" value="Tidak bisa diubah" disabled>
+            <span class="ui-hint">Ditentukan dari work base.</span>
+          </div>
+
+          <div class="ui-field ui-col-4">
+            <label class="ui-label">Ringkas</label>
+            <div class="ds-row">
+              <button class="ui-btn ui-btn-primary">Simpan</button>
+              <button class="ui-btn ui-btn-secondary">Batal</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ds-callout">
+      <i class="bx bx-check-shield"></i>
+      <span><strong>Aturan:</strong> satu field = label (12px) + kontrol (36px) + hint/error (11px), jarak 6px di dalam dan 16px antar field. Tidak ada lagi campuran <code>mb-2</code>/<code>mb-4</code>/<code>space-y-6</code> yang membuat tinggi form berbeda-beda antar halaman.</span>
+    </div>
+  </section>
+
+  <!-- ===================================================== DROPDOWN --- -->
+  <section class="ds-section" id="dropdown">
+    <div class="ds-section__head">
+      <span class="ds-section__num">05</span>
+      <h2 class="ds-section__title">Dropdown — menu aksi</h2>
+      <p class="ds-section__desc">Untuk memilih <em>tindakan</em>, bukan data. Mendukung ikon, hint, pemisah, dan kondisi bahaya.</p>
+    </div>
+
+    <div class="ds-card">
+      <div class="ds-row">
+        <div class="ui-pop-anchor" data-pop>
+          <button class="ui-btn ui-btn-secondary" data-pop-trigger aria-expanded="false" aria-haspopup="menu">
+            <i class="bx bx-plus"></i> Tambah
+            <i class="bx bx-chevron-down"></i>
+          </button>
+          <div class="ui-pop ui-pop--w-md" role="menu">
+            <div class="ui-menu__label">Data organisasi</div>
+            <div class="ui-menu__item" role="menuitem">
+              <i class="bx bx-buildings"></i>
+              <span class="ui-menu__item-text">Work base baru</span>
+              <span class="ui-menu__item-hint">W</span>
+            </div>
+            <div class="ui-menu__item" role="menuitem">
+              <i class="bx bx-sitemap"></i>
+              <span class="ui-menu__item-text">Departemen</span>
+            </div>
+            <div class="ui-menu__item" role="menuitem">
+              <i class="bx bx-briefcase"></i>
+              <span class="ui-menu__item-text">Posisi</span>
+            </div>
+            <div class="ui-menu__sep"></div>
+            <div class="ui-menu__item" role="menuitem">
+              <i class="bx bx-import"></i>
+              <span class="ui-menu__item-text">Impor dari Excel</span>
+            </div>
+            <div class="ui-menu__item is-danger" role="menuitem">
+              <i class="bx bx-trash"></i>
+              <span class="ui-menu__item-text">Hapus terpilih</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ui-pop-anchor" data-pop>
+          <button class="ui-btn ui-btn-ghost ui-btn-icon" data-pop-trigger aria-expanded="false" aria-label="Aksi lainnya">
+            <i class="bx bx-dots-vertical-rounded"></i>
+          </button>
+          <div class="ui-pop ui-pop--right ui-pop--w-sm" role="menu">
+            <div class="ui-menu__item" role="menuitem"><i class="bx bx-show"></i><span class="ui-menu__item-text">Lihat detail</span></div>
+            <div class="ui-menu__item" role="menuitem"><i class="bx bx-copy"></i><span class="ui-menu__item-text">Duplikat</span></div>
+            <div class="ui-menu__item" role="menuitem"><i class="bx bx-history"></i><span class="ui-menu__item-text">Riwayat perubahan</span></div>
+            <div class="ui-menu__sep"></div>
+            <div class="ui-menu__item is-danger" role="menuitem"><i class="bx bx-trash"></i><span class="ui-menu__item-text">Hapus</span></div>
+          </div>
+        </div>
+
+        <span class="ds-spec">Klik di luar / Esc untuk menutup. Panel otomatis menempel ke kanan bila ruang sempit.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================== COMBOBOX --- -->
+  <section class="ds-section" id="combobox">
+    <div class="ds-section__head">
+      <span class="ds-section__num">06</span>
+      <h2 class="ds-section__title">Combobox — pilih satu + cari</h2>
+      <p class="ds-section__desc">Pengganti 301 <code>&lt;select&gt;</code> mentah. Bisa diketik, navigasi ↑↓ Enter, dan menampilkan meta.</p>
+    </div>
+
+    <div class="ds-card">
+      <div class="ui-form-grid">
+        <div class="ui-field ui-col-6">
+          <label class="ui-label ui-label-required">Departemen</label>
+          <div class="ui-pop-anchor" data-combo>
+            <button class="ui-control ui-select-trigger" data-pop-trigger aria-expanded="false" aria-haspopup="listbox">
+              <span class="ui-select-trigger__value is-placeholder" data-combo-label data-placeholder="Pilih departemen…">Pilih departemen…</span>
+              <i class="bx bx-chevron-down ui-select-trigger__chevron"></i>
+            </button>
+            <input type="hidden" data-combo-value>
+            <div class="ui-pop ui-pop--w-lg">
+              <div class="ui-pop__search">
+                <i class="bx bx-search"></i>
+                <input type="text" placeholder="Cari nama atau kode…" data-combo-search autocomplete="off">
+              </div>
+              <div class="ui-menu" role="listbox">
+                <div class="ui-option" data-option data-value="1" data-label="Human Resource &amp; Development" data-meta="HRD · 12 orang">
+                  <span class="ui-menu__item-text">Human Resource &amp; Development</span>
+                  <span class="ui-option__meta">HRD · 12</span>
+                </div>
+                <div class="ui-option" data-option data-value="2" data-label="Finance &amp; Accounting" data-meta="FIN · 8 orang">
+                  <span class="ui-menu__item-text">Finance &amp; Accounting</span>
+                  <span class="ui-option__meta">FIN · 8</span>
+                </div>
+                <div class="ui-option" data-option data-value="3" data-label="Produksi" data-meta="PRD · 96 orang">
+                  <span class="ui-menu__item-text">Produksi</span>
+                  <span class="ui-option__meta">PRD · 96</span>
+                </div>
+                <div class="ui-option" data-option data-value="4" data-label="Gudang &amp; Logistik" data-meta="LOG · 34 orang">
+                  <span class="ui-menu__item-text">Gudang &amp; Logistik</span>
+                  <span class="ui-option__meta">LOG · 34</span>
+                </div>
+                <div class="ui-option" data-option data-value="5" data-label="Maintenance" data-meta="MTC · 21 orang">
+                  <span class="ui-menu__item-text">Maintenance</span>
+                  <span class="ui-option__meta">MTC · 21</span>
+                </div>
+              </div>
+              <div class="ui-pop__empty" data-combo-empty hidden>Tidak ada yang cocok.</div>
+              <div class="ui-pop__foot"><span>↑↓ pindah · Enter pilih</span><span>5 departemen</span></div>
+            </div>
+          </div>
+          <span class="ui-hint">Ketik untuk menyaring; data tetap ringkas walau ada 200+ opsi.</span>
+        </div>
+
+        <div class="ui-field ui-col-6">
+          <label class="ui-label">Karyawan (contoh data besar)</label>
+          <div class="ui-pop-anchor" data-combo>
+            <button class="ui-control ui-select-trigger" data-pop-trigger aria-expanded="false" aria-haspopup="listbox">
+              <span class="ui-select-trigger__value is-placeholder" data-combo-label data-placeholder="Cari karyawan…">Cari karyawan…</span>
+              <i class="bx bx-chevron-down ui-select-trigger__chevron"></i>
+            </button>
+            <input type="hidden" data-combo-value>
+            <div class="ui-pop ui-pop--w-lg">
+              <div class="ui-pop__search">
+                <i class="bx bx-search"></i>
+                <input type="text" placeholder="Nama / NIK…" data-combo-search autocomplete="off">
+              </div>
+              <div class="ui-menu" role="listbox">
+                <div class="ui-option" data-option data-value="101" data-label="Ahmad Fauzi" data-meta="NIK 240101 · Produksi">
+                  <span class="ui-avatar">AF</span>
+                  <span class="ui-menu__item-text">Ahmad Fauzi</span>
+                  <span class="ui-option__meta">240101</span>
+                </div>
+                <div class="ui-option" data-option data-value="102" data-label="Siti Nurhaliza" data-meta="NIK 240102 · HRD">
+                  <span class="ui-avatar">SN</span>
+                  <span class="ui-menu__item-text">Siti Nurhaliza</span>
+                  <span class="ui-option__meta">240102</span>
+                </div>
+                <div class="ui-option" data-option data-value="103" data-label="Budi Santoso" data-meta="NIK 240103 · Gudang">
+                  <span class="ui-avatar">BS</span>
+                  <span class="ui-menu__item-text">Budi Santoso</span>
+                  <span class="ui-option__meta">240103</span>
+                </div>
+              </div>
+              <div class="ui-pop__empty" data-combo-empty hidden>Tidak ada karyawan yang cocok.</div>
+              <div class="ui-pop__foot"><span>↑↓ pindah · Enter pilih</span><span>242 karyawan</span></div>
+            </div>
+          </div>
+          <span class="ui-hint">Ikon avatar membantu membedakan nama yang mirip.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================= MULTI --- -->
+  <section class="ds-section" id="multi">
+    <div class="ds-section__head">
+      <span class="ds-section__num">07</span>
+      <h2 class="ds-section__title">Multi-select — pilih banyak</h2>
+      <p class="ds-section__desc">Komponen yang paling sering diminta. Chip tetap satu baris, sisanya diringkas “+N”.</p>
+    </div>
+
+    <div class="ds-card">
+      <div class="ui-form-grid">
+        <div class="ui-field ui-col-6">
+          <label class="ui-label">Work base yang diizinkan</label>
+          <div class="ui-pop-anchor" data-multi>
+            <button class="ui-control ui-select-trigger" data-pop-trigger aria-expanded="false" aria-haspopup="listbox">
+              <span class="ui-multi" data-multi-chips>
+                <span class="ui-select-trigger__value is-placeholder" data-multi-placeholder data-placeholder="Pilih satu atau lebih…">Pilih satu atau lebih…</span>
+              </span>
+              <i class="bx bx-chevron-down ui-select-trigger__chevron"></i>
+            </button>
+            <div class="ui-pop ui-pop--w-lg">
+              <label class="ui-option" style="border-bottom:1px solid var(--line-soft);border-radius:0;margin-bottom:4px">
+                <input type="checkbox" class="ui-checkbox" data-multi-all>
+                <span class="ui-menu__item-text" style="font-weight:600">Pilih semua</span>
+              </label>
+              <div class="ui-pop__search">
+                <i class="bx bx-search"></i>
+                <input type="text" placeholder="Cari work base…" data-multi-search autocomplete="off">
+              </div>
+              <div class="ui-menu" role="listbox" aria-multiselectable="true">
+                <div class="ui-option" data-option data-value="wb1" data-label="Kantor Pusat" data-meta="Majalengka">
+                  <input type="checkbox" class="ui-checkbox" tabindex="-1">
+                  <span class="ui-menu__item-text">Kantor Pusat</span>
+                  <span class="ui-option__meta">Majalengka</span>
+                </div>
+                <div class="ui-option" data-option data-value="wb2" data-label="Pabrik Cirebon" data-meta="Cirebon">
+                  <input type="checkbox" class="ui-checkbox" tabindex="-1">
+                  <span class="ui-menu__item-text">Pabrik Cirebon</span>
+                  <span class="ui-option__meta">Cirebon</span>
+                </div>
+                <div class="ui-option" data-option data-value="wb3" data-label="Gudang Bandung" data-meta="Bandung">
+                  <input type="checkbox" class="ui-checkbox" tabindex="-1">
+                  <span class="ui-menu__item-text">Gudang Bandung</span>
+                  <span class="ui-option__meta">Bandung</span>
+                </div>
+                <div class="ui-option" data-option data-value="wb4" data-label="Cabang Jakarta" data-meta="Jakarta">
+                  <input type="checkbox" class="ui-checkbox" tabindex="-1">
+                  <span class="ui-menu__item-text">Cabang Jakarta</span>
+                  <span class="ui-option__meta">Jakarta</span>
+                </div>
+              </div>
+              <div class="ui-pop__empty" data-multi-empty hidden>Tidak ada work base yang cocok.</div>
+              <div class="ui-pop__foot"><span data-multi-count>0 dipilih</span><span>Esc tutup</span></div>
+            </div>
+          </div>
+          <span class="ui-hint">Coba pilih 4 work base → chip diringkas otomatis.</span>
+        </div>
+
+        <div class="ui-col-6">
+          <div class="ds-callout ds-callout--warn">
+            <i class="bx bx-bulb"></i>
+            <span>Pola ini juga dipakai untuk <strong>filter kolom</strong>, <strong>pilih karyawan massal</strong>, dan <strong>scope generate</strong> — supaya tidak perlu halaman baru.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================== DRAWER/MODAL --- -->
+  <section class="ds-section" id="layer">
+    <div class="ds-section__head">
+      <span class="ds-section__num">08</span>
+      <h2 class="ds-section__title">Drawer &amp; modal — mengurangi pindah halaman</h2>
+      <p class="ds-section__desc">Detail/edit lewat drawer: konteks tabel tetap terlihat, tidak perlu back-and-forth.</p>
+    </div>
+
+    <div class="ds-card">
+      <div class="ds-row">
+        <button class="ui-btn ui-btn-primary" data-open="drawer-dept">
+          <i class="bx bx-edit"></i> Buka drawer edit
+        </button>
+        <button class="ui-btn ui-btn-secondary" data-open="drawer-generate">
+          <i class="bx bx-play-circle"></i> Generate per karyawan / group
+        </button>
+        <button class="ui-btn ui-btn-danger-soft" data-open="modal-confirm">
+          <i class="bx bx-trash"></i> Hapus (konfirmasi)
+        </button>
+      </div>
+      <div class="ds-callout">
+        <i class="bx bx-layer"></i>
+        <span><strong>Drawer 460px</strong> untuk form panjang (scroll di dalam, footer aksi menempel). <strong>Modal 520px</strong> hanya untuk keputusan cepat: konfirmasi, peringatan, input satu-dua field.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= TABEL --- -->
+  <section class="ds-section" id="tabel">
+    <div class="ds-section__head">
+      <span class="ds-section__num">09</span>
+      <h2 class="ds-section__title">Tabel data</h2>
+      <p class="ds-section__desc">Header sticky, kolom punya lebar eksplisit, sort, pilih massal, dan pagination di satu kartu.</p>
+    </div>
+
+    <div class="ui-card ui-card-flush" data-table data-tab-scope>
+      <div class="ui-tabs" style="padding:0 12px" data-tabs>
+        <button class="ui-tab" data-tab="dept" aria-selected="true">Departemen <span class="ui-tab__count">10</span></button>
+        <button class="ui-tab" data-tab="pos">Posisi <span class="ui-tab__count">38</span></button>
+        <button class="ui-tab" data-tab="wb">Work base <span class="ui-tab__count">1</span></button>
+      </div>
+
+      <div class="ui-table-toolbar">
+        <div class="ui-control-wrap ui-table-search">
+          <i class="bx bx-search ui-control-icon"></i>
+          <input class="ui-control has-icon ui-control-sm" placeholder="Cari departemen…">
+        </div>
+
+        <button class="ui-btn ui-btn-secondary ui-btn-sm"><i class="bx bx-filter-alt"></i> Filter</button>
+        <button class="ui-btn ui-btn-secondary ui-btn-sm"><i class="bx bx-columns"></i> Kolom</button>
+
+        <span class="ui-table-toolbar__spacer"></span>
+
+        <div class="ui-pop-anchor" data-pop>
+          <button class="ui-btn ui-btn-brand-soft ui-btn-sm" data-pop-trigger aria-expanded="false">
+            <i class="bx bx-play-circle"></i> Generate <i class="bx bx-chevron-down"></i>
+          </button>
+          <div class="ui-pop ui-pop--right ui-pop--w-md">
+            <div class="ui-menu__label">Cakupan generate</div>
+            <div class="ui-menu__item" data-open="drawer-generate" role="menuitem">
+              <i class="bx bx-group"></i>
+              <span class="ui-menu__item-text">Per group / departemen</span>
+            </div>
+            <div class="ui-menu__item" data-open="drawer-generate" role="menuitem">
+              <i class="bx bx-user"></i>
+              <span class="ui-menu__item-text">Per karyawan</span>
+            </div>
+            <div class="ui-menu__item" data-open="drawer-generate" role="menuitem">
+              <i class="bx bx-list-check"></i>
+              <span class="ui-menu__item-text">Pilih beberapa karyawan</span>
+            </div>
+            <div class="ui-menu__sep"></div>
+            <div class="ui-menu__item" data-toast="Generate semua karyawan dijalankan…" data-toast-type="info">
+              <i class="bx bx-globe"></i>
+              <span class="ui-menu__item-text">Semua karyawan</span>
+              <span class="ui-menu__item-hint">lama</span>
+            </div>
+          </div>
+        </div>
+
+        <button class="ui-btn ui-btn-primary ui-btn-sm" data-open="drawer-dept">
+          <i class="bx bx-plus"></i> Tambah
+        </button>
+      </div>
+
+      <div class="ui-bulkbar" data-bulkbar>
+        <i class="bx bx-check-square"></i>
+        <span class="ui-bulkbar__count"><span data-bulk-count>0</span> baris dipilih</span>
+        <span class="ui-bulkbar__spacer"></span>
+        <button class="ui-btn ui-btn-secondary ui-btn-sm" data-toast="Ekspor 2 baris terpilih…"><i class="bx bx-export"></i> Ekspor</button>
+        <button class="ui-btn ui-btn-secondary ui-btn-sm" data-toast="Arsipkan 2 departemen…"><i class="bx bx-archive"></i> Arsipkan</button>
+        <button class="ui-btn ui-btn-danger-soft ui-btn-sm" data-toast="Hapus 2 departemen…" data-toast-type="danger"><i class="bx bx-trash"></i> Hapus</button>
+      </div>
+
+      <!-- panel Departemen -->
+      <div data-panel="dept">
+        <div class="ui-table-wrap">
+          <table class="ui-table">
+            <colgroup>
+              <col style="width:40px">
+              <col style="width:92px">
+              <col>
+              <col style="width:150px">
+              <col style="width:96px">
+              <col style="width:110px">
+              <col style="width:124px">
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="is-tight"><input type="checkbox" class="ui-checkbox" data-select-all aria-label="Pilih semua"></th>
+                <th data-sort="code"><span class="ui-sort">Kode <i class="bx bx-sort"></i></span></th>
+                <th data-sort="name"><span class="ui-sort">Nama departemen <i class="bx bx-sort"></i></span></th>
+                <th data-sort="head"><span class="ui-sort">Penanggung jawab <i class="bx bx-sort"></i></span></th>
+                <th class="is-num" data-sort="emp"><span class="ui-sort">Karyawan <i class="bx bx-sort"></i></span></th>
+                <th>Status</th>
+                <th class="is-num" style="text-align:right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-row data-code="HRD" data-name="Human Resource" data-head="Siti Nurhaliza" data-emp="12">
+                <td><input type="checkbox" class="ui-checkbox" data-row-select aria-label="Pilih HRD"></td>
+                <td><span class="ui-mono">HRD</span></td>
+                <td><div class="ui-cell-strong">Human Resource &amp; Development</div><div class="ui-cell-sub">Kantor Pusat · Majalengka</div></td>
+                <td>Siti Nurhaliza</td>
+                <td class="is-num">12</td>
+                <td><span class="ui-badge ui-badge-success">Aktif</span></td>
+                <td class="is-num">
+                  <div class="ui-row-actions">
+                    <button class="ui-row-action is-primary" title="Edit" data-open="drawer-dept"><i class="bx bx-pencil"></i></button>
+                    <button class="ui-row-action" title="Duplikat"><i class="bx bx-copy"></i></button>
+                    <button class="ui-row-action is-danger" title="Hapus" data-open="modal-confirm"><i class="bx bx-trash"></i></button>
+                  </div>
+                </td>
+              </tr>
+              <tr data-row data-code="FIN" data-name="Finance" data-head="Budi Santoso" data-emp="8">
+                <td><input type="checkbox" class="ui-checkbox" data-row-select aria-label="Pilih FIN"></td>
+                <td><span class="ui-mono">FIN</span></td>
+                <td><div class="ui-cell-strong">Finance &amp; Accounting</div><div class="ui-cell-sub">Kantor Pusat · Majalengka</div></td>
+                <td>Budi Santoso</td>
+                <td class="is-num">8</td>
+                <td><span class="ui-badge ui-badge-success">Aktif</span></td>
+                <td class="is-num">
+                  <div class="ui-row-actions">
+                    <button class="ui-row-action is-primary" title="Edit" data-open="drawer-dept"><i class="bx bx-pencil"></i></button>
+                    <button class="ui-row-action" title="Duplikat"><i class="bx bx-copy"></i></button>
+                    <button class="ui-row-action is-danger" title="Hapus" data-open="modal-confirm"><i class="bx bx-trash"></i></button>
+                  </div>
+                </td>
+              </tr>
+              <tr data-row data-code="PRD" data-name="Produksi" data-head="Ahmad Fauzi" data-emp="96">
+                <td><input type="checkbox" class="ui-checkbox" data-row-select aria-label="Pilih PRD"></td>
+                <td><span class="ui-mono">PRD</span></td>
+                <td><div class="ui-cell-strong">Produksi</div><div class="ui-cell-sub">Pabrik Cirebon</div></td>
+                <td>Ahmad Fauzi</td>
+                <td class="is-num">96</td>
+                <td><span class="ui-badge ui-badge-success">Aktif</span></td>
+                <td class="is-num">
+                  <div class="ui-row-actions">
+                    <button class="ui-row-action is-primary" title="Edit" data-open="drawer-dept"><i class="bx bx-pencil"></i></button>
+                    <button class="ui-row-action" title="Duplikat"><i class="bx bx-copy"></i></button>
+                    <button class="ui-row-action is-danger" title="Hapus" data-open="modal-confirm"><i class="bx bx-trash"></i></button>
+                  </div>
+                </td>
+              </tr>
+              <tr data-row data-code="LOG" data-name="Logistik" data-head="Rina Wulandari" data-emp="34">
+                <td><input type="checkbox" class="ui-checkbox" data-row-select aria-label="Pilih LOG"></td>
+                <td><span class="ui-mono">LOG</span></td>
+                <td><div class="ui-cell-strong">Gudang &amp; Logistik</div><div class="ui-cell-sub">Gudang Bandung</div></td>
+                <td>Rina Wulandari</td>
+                <td class="is-num">34</td>
+                <td><span class="ui-badge ui-badge-warning">Menunggu</span></td>
+                <td class="is-num">
+                  <div class="ui-row-actions">
+                    <button class="ui-row-action is-primary" title="Edit" data-open="drawer-dept"><i class="bx bx-pencil"></i></button>
+                    <button class="ui-row-action" title="Duplikat"><i class="bx bx-copy"></i></button>
+                    <button class="ui-row-action is-danger" title="Hapus" data-open="modal-confirm"><i class="bx bx-trash"></i></button>
+                  </div>
+                </td>
+              </tr>
+              <tr data-row data-code="MTC" data-name="Maintenance" data-head="Dedi Kurniawan" data-emp="21">
+                <td><input type="checkbox" class="ui-checkbox" data-row-select aria-label="Pilih MTC"></td>
+                <td><span class="ui-mono">MTC</span></td>
+                <td><div class="ui-cell-strong">Maintenance</div><div class="ui-cell-sub">Pabrik Cirebon</div></td>
+                <td>Dedi Kurniawan</td>
+                <td class="is-num">21</td>
+                <td><span class="ui-badge ui-badge-neutral">Nonaktif</span></td>
+                <td class="is-num">
+                  <div class="ui-row-actions">
+                    <button class="ui-row-action is-primary" title="Edit" data-open="drawer-dept"><i class="bx bx-pencil"></i></button>
+                    <button class="ui-row-action" title="Duplikat"><i class="bx bx-copy"></i></button>
+                    <button class="ui-row-action is-danger" title="Hapus" data-open="modal-confirm"><i class="bx bx-trash"></i></button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="ui-pagination">
+          <span>Menampilkan <strong>1–5</strong> dari <strong>10</strong></span>
+          <span class="ui-pagination__spacer"></span>
+          <span>Baris per halaman</span>
+          <div class="ui-pop-anchor" data-pop>
+            <button class="ui-btn ui-btn-secondary ui-btn-sm" data-pop-trigger aria-expanded="false" style="height:28px">
+              5 <i class="bx bx-chevron-down"></i>
+            </button>
+            <div class="ui-pop ui-pop--right ui-pop--w-sm">
+              <div class="ui-menu__item is-selected">5</div>
+              <div class="ui-menu__item">10</div>
+              <div class="ui-menu__item">25</div>
+            </div>
+          </div>
+          <div class="ui-pagination__pages">
+            <button class="ui-page-btn" disabled aria-label="Sebelumnya"><i class="bx bx-chevron-left"></i></button>
+            <button class="ui-page-btn" aria-current="page">1</button>
+            <button class="ui-page-btn">2</button>
+            <button class="ui-page-btn" aria-label="Berikutnya"><i class="bx bx-chevron-right"></i></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- panel Posisi: contoh loading skeleton -->
+      <div data-panel="pos" hidden>
+        <div class="ui-table-wrap">
+          <table class="ui-table">
+            <thead>
+              <tr><th style="width:40px"></th><th style="width:92px">Kode</th><th>Posisi</th><th style="width:150px">Departemen</th><th class="is-num" style="width:90px">Level</th><th style="width:110px">Status</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="ui-skeleton" style="width:14px"></span></td><td><span class="ui-skeleton" style="width:44px"></span></td><td><span class="ui-skeleton" style="width:70%"></span></td><td><span class="ui-skeleton" style="width:80px"></span></td><td><span class="ui-skeleton" style="width:20px;margin-left:auto"></span></td><td><span class="ui-skeleton" style="width:60px"></span></td></tr>
+              <tr><td><span class="ui-skeleton" style="width:14px"></span></td><td><span class="ui-skeleton" style="width:44px"></span></td><td><span class="ui-skeleton" style="width:55%"></span></td><td><span class="ui-skeleton" style="width:80px"></span></td><td><span class="ui-skeleton" style="width:20px;margin-left:auto"></span></td><td><span class="ui-skeleton" style="width:60px"></span></td></tr>
+              <tr><td><span class="ui-skeleton" style="width:14px"></span></td><td><span class="ui-skeleton" style="width:44px"></span></td><td><span class="ui-skeleton" style="width:64%"></span></td><td><span class="ui-skeleton" style="width:80px"></span></td><td><span class="ui-skeleton" style="width:20px;margin-left:auto"></span></td><td><span class="ui-skeleton" style="width:60px"></span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="ui-empty">
+          <i class="bx bx-loader-alt bx-spin"></i>
+          <p class="ui-empty__title">Memuat posisi…</p>
+          <p class="ui-empty__desc">Skeleton menjaga tinggi baris tetap, jadi tabel tidak “melompat” saat data datang.</p>
+        </div>
+      </div>
+
+      <!-- panel Work base: contoh empty state -->
+      <div data-panel="wb" hidden>
+        <div class="ui-empty">
+          <i class="bx bx-buildings"></i>
+          <p class="ui-empty__title">Belum ada work base</p>
+          <p class="ui-empty__desc">Tambahkan work base pertama untuk mulai mengelompokkan karyawan.</p>
+          <button class="ui-btn ui-btn-primary ui-btn-sm" style="margin-top:4px"><i class="bx bx-plus"></i> Tambah work base</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="ds-callout">
+      <i class="bx bx-table"></i>
+      <span><strong>Yang menjawab komplain tabel:</strong> lebar kolom ditulis eksplisit (<code>colgroup</code>), header sticky selamanya, angka rata kanan + tabular, baris bisa diklik untuk memilih, dan toolbar/pagination menempel di kartu — bukan elemen terpisah yang “hilang” saat digulir.</span>
+    </div>
+  </section>
+
+  <!-- ======================================================= LAIN-LAIN --- -->
+  <section class="ds-section" id="lain">
+    <div class="ds-section__head">
+      <span class="ds-section__num">10</span>
+      <h2 class="ds-section__title">Badge, kartu statistik, alert, toast</h2>
+      <p class="ds-section__desc">Status selalu badge — bukan teks polos dengan warna acak.</p>
+    </div>
+
+    <div class="ds-grid ds-grid--4">
+      <div class="ui-stat">
+        <span class="ui-stat__icon"><i class="bx bx-group"></i></span>
+        <div>
+          <div class="ui-stat__label">Karyawan aktif</div>
+          <div class="ui-stat__value">242</div>
+          <span class="ui-stat__delta is-up"><i class="bx bx-up-arrow-alt"></i> 6 bulan ini</span>
+        </div>
+      </div>
+      <div class="ui-stat">
+        <span class="ui-stat__icon" style="background:var(--warning-soft);color:var(--warning)"><i class="bx bx-time-five"></i></span>
+        <div>
+          <div class="ui-stat__label">Cuti menunggu</div>
+          <div class="ui-stat__value">14</div>
+          <span class="ui-stat__delta"><i class="bx bx-right-arrow-alt"></i> perlu tinjauan</span>
+        </div>
+      </div>
+      <div class="ui-stat">
+        <span class="ui-stat__icon" style="background:var(--info-soft);color:var(--info)"><i class="bx bx-building-house"></i></span>
+        <div>
+          <div class="ui-stat__label">Departemen</div>
+          <div class="ui-stat__value">10</div>
+          <span class="ui-stat__delta">1 work base</span>
+        </div>
+      </div>
+      <div class="ui-stat">
+        <span class="ui-stat__icon" style="background:var(--danger-soft);color:var(--danger)"><i class="bx bx-error-circle"></i></span>
+        <div>
+          <div class="ui-stat__label">Kehadiran belum lengkap</div>
+          <div class="ui-stat__value">7</div>
+          <span class="ui-stat__delta is-down"><i class="bx bx-down-arrow-alt"></i> perlu koreksi</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="ds-grid ds-grid--2">
+      <div class="ds-card">
+        <div class="ds-card__title">Badge status</div>
+        <div class="ds-row">
+          <span class="ui-badge ui-badge-success">Aktif</span>
+          <span class="ui-badge ui-badge-warning">Menunggu</span>
+          <span class="ui-badge ui-badge-danger">Ditolak</span>
+          <span class="ui-badge ui-badge-info">Diproses</span>
+          <span class="ui-badge ui-badge-primary">Baru</span>
+          <span class="ui-badge ui-badge-neutral">Nonaktif</span>
+          <span class="ui-badge is-plain ui-badge-neutral">Tanpa titik</span>
+        </div>
+        <div class="ds-card__title" style="margin-top:8px">Alert</div>
+        <div class="ui-alert ui-alert--info"><i class="bx bx-info-circle"></i><div><div class="ui-alert__title">Info</div>Perubahan akan berlaku setelah disimpan.</div></div>
+        <div class="ui-alert ui-alert--warning"><i class="bx bx-error"></i><div><div class="ui-alert__title">Perhatian</div>Ada 7 karyawan tanpa jadwal di periode ini.</div></div>
+      </div>
+
+      <div class="ds-card">
+        <div class="ds-card__title">Tab</div>
+        <div class="ui-tabs" data-tabs style="margin-bottom:4px">
+          <button class="ui-tab" data-tab="t1" aria-selected="true">Umum</button>
+          <button class="ui-tab" data-tab="t2">Kontak</button>
+          <button class="ui-tab" data-tab="t3">Dokumen <span class="ui-tab__count">3</span></button>
+          <button class="ui-tab" data-tab="t4" disabled>Audit</button>
+        </div>
+        <div data-panel="t1" class="ui-text-sm">Konten tab Umum.</div>
+        <div data-panel="t2" class="ui-text-sm" hidden>Konten tab Kontak.</div>
+        <div data-panel="t3" class="ui-text-sm" hidden>Konten tab Dokumen.</div>
+
+        <div class="ds-card__title" style="margin-top:12px">Toast</div>
+        <div class="ds-row">
+          <button class="ui-btn ui-btn-secondary ui-btn-sm" data-toast="Data berhasil disimpan." data-toast-type="success">Sukses</button>
+          <button class="ui-btn ui-btn-secondary ui-btn-sm" data-toast="Gagal menyimpan. Coba lagi." data-toast-type="danger">Gagal</button>
+          <button class="ui-btn ui-btn-secondary ui-btn-sm" data-toast="Menyiapkan berkas…" data-toast-type="info">Info</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= SHELL --- -->
+  <section class="ds-section" id="shell">
+    <div class="ds-section__head">
+      <span class="ds-section__num">11</span>
+      <h2 class="ds-section__title">App shell</h2>
+      <p class="ds-section__desc">Sidebar 220px / 72px, topbar 48px, footer 33px — sama seperti sekarang, tapi ikon &amp; jarak konsisten.</p>
+    </div>
+
+    <div class="ds-frame">
+      <span class="ds-frame__label">preview 1366×768</span>
+      <div class="ui-shell">
+        <aside class="ui-shell__side">
+          <div class="ui-shell__brand">
+            <span class="ui-shell__brand-mark">H</span>
+            <span class="ui-shell__brand-name">HRIS</span>
+          </div>
+          <nav class="ui-nav">
+            <div class="ui-nav__group">
+              <div class="ui-nav__label">Utama</div>
+              <a class="ui-nav__item"><i class="bx bx-grid-alt"></i><span class="ui-nav__item-text">Dashboard</span></a>
+              <a class="ui-nav__item"><i class="bx bx-user"></i><span class="ui-nav__item-text">Karyawan</span></a>
+              <a class="ui-nav__item is-active"><i class="bx bx-buildings"></i><span class="ui-nav__item-text">Organisasi</span></a>
+            </div>
+            <div class="ui-nav__group">
+              <div class="ui-nav__label">Operasional</div>
+              <a class="ui-nav__item"><i class="bx bx-calendar"></i><span class="ui-nav__item-text">Jadwal</span></a>
+              <a class="ui-nav__item"><i class="bx bx-time-five"></i><span class="ui-nav__item-text">Kehadiran</span><span class="ui-nav__badge">7</span></a>
+              <a class="ui-nav__item"><i class="bx bx-wallet"></i><span class="ui-nav__item-text">Payroll</span></a>
+            </div>
+            <div class="ui-nav__group">
+              <div class="ui-nav__label">Sistem</div>
+              <a class="ui-nav__item"><i class="bx bx-file"></i><span class="ui-nav__item-text">Laporan</span></a>
+              <a class="ui-nav__item"><i class="bx bx-cog"></i><span class="ui-nav__item-text">Pengaturan</span></a>
+            </div>
+          </nav>
+        </aside>
+
+        <div class="ui-shell__main">
+          <header class="ui-topbar">
+            <button class="ui-btn ui-btn-ghost ui-btn-icon" title="Ciutkan sidebar" style="width:28px;height:28px"><i class="bx bx-menu"></i></button>
+            <span class="ui-topbar__title">Organisasi / Departemen</span>
+            <span class="ui-topbar__spacer"></span>
+            <button class="ui-topbar__icon" data-theme-toggle title="Tema"><i class="bx bx-moon"></i></button>
+            <button class="ui-topbar__icon" title="Notifikasi"><i class="bx bx-bell"></i><span class="ui-topbar__dot"></span></button>
+            <button class="ui-topbar__user">
+              <span class="ui-avatar">AD</span>
+              <span class="ui-topbar__user-meta">
+                <span class="ui-topbar__user-name">Admin HR</span>
+                <span class="ui-topbar__user-role">Superadmin</span>
+              </span>
+              <i class="bx bx-chevron-down" style="font-size:14px;color:var(--ink-soft)"></i>
+            </button>
+          </header>
+
+          <div class="ui-main">
+            <div class="ui-page">
+              <div class="ui-page-head">
+                <div>
+                  <h1 class="ui-page-title">Departemen</h1>
+                  <p class="ui-page-sub">Kelola struktur departemen per work base.</p>
+                </div>
+                <div class="ui-toolbar">
+                  <button class="ui-btn ui-btn-secondary"><i class="bx bx-export"></i> Ekspor</button>
+                  <button class="ui-btn ui-btn-primary"><i class="bx bx-plus"></i> Tambah</button>
+                </div>
+              </div>
+
+              <div class="ds-grid ds-grid--3">
+                <div class="ui-stat">
+                  <span class="ui-stat__icon"><i class="bx bx-buildings"></i></span>
+                  <div><div class="ui-stat__label">Departemen</div><div class="ui-stat__value">10</div></div>
+                </div>
+                <div class="ui-stat">
+                  <span class="ui-stat__icon"><i class="bx bx-group"></i></span>
+                  <div><div class="ui-stat__label">Karyawan</div><div class="ui-stat__value">242</div></div>
+                </div>
+                <div class="ui-stat">
+                  <span class="ui-stat__icon" style="background:var(--warning-soft);color:var(--warning)"><i class="bx bx-time-five"></i></span>
+                  <div><div class="ui-stat__label">Menunggu</div><div class="ui-stat__value">3</div></div>
+                </div>
+              </div>
+
+              <div class="ui-card ui-card-flush">
+                <div class="ui-table-toolbar">
+                  <div class="ui-control-wrap ui-table-search">
+                    <i class="bx bx-search ui-control-icon"></i>
+                    <input class="ui-control has-icon ui-control-sm" placeholder="Cari departemen…">
+                  </div>
+                  <span class="ui-table-toolbar__spacer"></span>
+                  <button class="ui-btn ui-btn-secondary ui-btn-sm"><i class="bx bx-filter-alt"></i> Filter</button>
+                </div>
+                <div class="ui-table-wrap" style="max-height:220px">
+                  <table class="ui-table">
+                    <thead>
+                      <tr><th style="width:90px">Kode</th><th>Departemen</th><th class="is-num" style="width:80px">Karyawan</th><th style="width:100px">Status</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr><td><span class="ui-mono">HRD</span></td><td><span class="ui-cell-strong">Human Resource</span></td><td class="is-num">12</td><td><span class="ui-badge ui-badge-success">Aktif</span></td></tr>
+                      <tr><td><span class="ui-mono">FIN</span></td><td><span class="ui-cell-strong">Finance</span></td><td class="is-num">8</td><td><span class="ui-badge ui-badge-success">Aktif</span></td></tr>
+                      <tr><td><span class="ui-mono">PRD</span></td><td><span class="ui-cell-strong">Produksi</span></td><td class="is-num">96</td><td><span class="ui-badge ui-badge-success">Aktif</span></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <footer class="ui-footer">
+            <span>HRIS v2 · sample design system</span>
+            <span>1366×768 · light/dark</span>
+          </footer>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= LOGIN --- -->
+  <section class="ds-section" id="login">
+    <div class="ds-section__head">
+      <span class="ds-section__num">12</span>
+      <h2 class="ds-section__title">Login</h2>
+      <p class="ds-section__desc">Dua kolom: panel merek di kiri, form di kanan. Di layar sempit panel merek hilang.</p>
+    </div>
+
+    <div class="ds-login">
+      <div class="ds-login__art">
+        <div>
+          <div class="ds-header__brand" style="color:inherit">
+            <span class="ui-shell__brand-mark" style="background:rgba(255,255,255,.2)">H</span>
+            HRIS
+          </div>
+          <h2 style="margin-top:18px">Kelola SDM tanpa berpindah-pindah halaman.</h2>
+          <p>Data karyawan, jadwal, kehadiran, dan payroll dalam satu alur kerja.</p>
+        </div>
+        <div class="ds-login__points">
+          <span><i class="bx bx-check-circle"></i> Hak akses per peran</span>
+          <span><i class="bx bx-check-circle"></i> Riwayat perubahan terlacak</span>
+          <span><i class="bx bx-check-circle"></i> Ekspor Excel &amp; PDF</span>
+        </div>
+      </div>
+
+      <div class="ds-login__form">
+        <div>
+          <h2 class="ui-title-2">Masuk ke akun Anda</h2>
+          <p class="ui-text-sm" style="margin-top:2px">Gunakan email kantor yang terdaftar.</p>
+        </div>
+
+        <div class="ui-field">
+          <label class="ui-label ui-label-required" for="l-email">Email</label>
+          <div class="ui-control-wrap">
+            <i class="bx bx-envelope ui-control-icon"></i>
+            <input class="ui-control has-icon" id="l-email" type="email" placeholder="nama@perusahaan.com" autocomplete="username">
+          </div>
+        </div>
+
+        <div class="ui-field">
+          <label class="ui-label ui-label-required" for="l-pass">Kata sandi</label>
+          <div class="ui-control-wrap">
+            <i class="bx bx-lock-alt ui-control-icon"></i>
+            <input class="ui-control has-icon has-action" id="l-pass" type="password" placeholder="••••••••" autocomplete="current-password">
+            <button class="ui-control-action" type="button" title="Tampilkan"><i class="bx bx-show"></i></button>
+          </div>
+        </div>
+
+        <div class="ds-row" style="justify-content:space-between">
+          <label class="ui-check-label"><input type="checkbox" class="ui-checkbox"> Ingat saya</label>
+          <a href="#" class="ui-text-xs">Lupa kata sandi?</a>
+        </div>
+
+        <button class="ui-btn ui-btn-primary ui-btn-lg" style="width:100%">Masuk</button>
+
+        <div class="ui-alert ui-alert--danger" style="display:none"></div>
+        <p class="ui-text-xs" style="text-align:center">Butuh bantuan? Hubungi admin HR.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================= CATATAN --- -->
+  <section class="ds-section" id="catatan">
+    <div class="ds-section__head">
+      <span class="ds-section__num">13</span>
+      <h2 class="ds-section__title">Catatan keputusan &amp; pemetaan token</h2>
+      <p class="ds-section__desc">Apa yang berubah, apa yang sengaja dipertahankan.</p>
+    </div>
+
+    <div class="ds-grid ds-grid--2">
+      <div class="ds-card">
+        <div class="ds-card__title">Dipertahankan (agar tidak asing bagi pengguna)</div>
+        <ul class="ui-text-sm" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px">
+          <li>Warna merek teal <span class="ui-mono">#0f766e</span> / <span class="ui-mono">#2dd4bf</span> di dark.</li>
+          <li>Font Roboto Condensed &amp; ikon Boxicons.</li>
+          <li>Kepadatan: kontrol 36px, sel tabel <span class="ui-mono">8/12px</span>.</li>
+          <li>Radius 6px, sidebar 220px → ciut 72px, topbar 48px.</li>
+          <li>Target layar 1366×768 dan padding halaman 16px (12px di ≤1440px).</li>
+        </ul>
+      </div>
+
+      <div class="ds-card">
+        <div class="ds-card__title">Diperbaiki</div>
+        <ul class="ui-text-sm" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px">
+          <li><strong>State lengkap:</strong> hover, focus ring 2px, error, disabled, aria-*.</li>
+          <li><strong>Combobox &amp; multi-select</strong> menggantikan <span class="ui-mono">&lt;select&gt;</span> mentah.</li>
+          <li><strong>Drawer</strong> untuk edit tanpa pindah halaman.</li>
+          <li><strong>Tabel:</strong> lebar kolom eksplisit, header sticky, sort, bulk bar.</li>
+          <li><strong>Form:</strong> grid 12 kolom + satu pola field (label/hint/error).</li>
+          <li><strong>Token dua lapis:</strong> semantik (surface/ink/line) agar dark mode tidak pecah.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="ds-card">
+      <div class="ds-card__title">Pemetaan token lama → baru</div>
+      <div class="ds-map">
+        <code>--bg-main</code><span>→ <code>--surface-page</code></span>
+        <code>--bg-card</code><span>→ <code>--surface-card</code></span>
+        <code>--bg-elevated</code><span>→ <code>--surface-sunken</code> / <code>--surface-panel</code></span>
+        <code>--text-main</code><span>→ <code>--ink-strong</code></span>
+        <code>--text-muted</code><span>→ <code>--ink-muted</code></span>
+        <code>--primary</code><span>→ <code>--brand</code></span>
+        <code>--primary-soft</code><span>→ <code>--brand-soft</code></span>
+        <code>--border-soft</code><span>→ <code>--line</code></span>
+        <code>--bg-scrim</code><span>→ <code>--overlay</code></span>
+        <code>--radius-control</code><span>→ <code>--r-sm</code></span>
+      </div>
+    </div>
+
+    <div class="ds-callout ds-callout--warn">
+      <i class="bx bx-edit"></i>
+      <span><strong>Yang saya butuhkan dari review Anda:</strong> (1) warna &amp; kontras sudah pas? (2) kerapatan 36px cukup lega di 1366×768? (3) drawer 460px terlalu lebar/sempit? (4) ada komponen dari aplikasi sekarang yang belum tercakup di sini?</span>
+    </div>
+  </section>
+</main>
+
+<!-- ================================================= LAYER: DRAWER --- -->
+<div class="ui-scrim" data-scrim="drawer-dept"></div>
+<aside class="ui-drawer" id="drawer-dept" aria-hidden="true" aria-label="Edit departemen">
+  <div class="ui-drawer__head">
+    <div>
+      <div class="ui-drawer__title">Edit departemen</div>
+      <div class="ui-drawer__desc">Perubahan langsung terlihat di tabel setelah disimpan.</div>
+    </div>
+    <button class="ui-btn ui-btn-ghost ui-btn-icon" data-close aria-label="Tutup" style="width:30px;height:30px"><i class="bx bx-x"></i></button>
+  </div>
+
+  <div class="ui-drawer__body">
+    <div class="ui-form-section">
+      <div class="ui-form-grid">
+        <div class="ui-field ui-col-4">
+          <label class="ui-label ui-label-required">Kode</label>
+          <input class="ui-control" value="HRD">
+        </div>
+        <div class="ui-field ui-col-8">
+          <label class="ui-label ui-label-required">Nama</label>
+          <input class="ui-control" value="Human Resource &amp; Development">
+        </div>
+
+        <div class="ui-field ui-col-12">
+          <label class="ui-label">Work base</label>
+          <div class="ui-pop-anchor" data-combo>
+            <button class="ui-control ui-select-trigger" data-pop-trigger aria-expanded="false">
+              <span class="ui-select-trigger__value" data-combo-label>Kantor Pusat</span>
+              <i class="bx bx-chevron-down ui-select-trigger__chevron"></i>
+            </button>
+            <input type="hidden" data-combo-value value="wb1">
+            <div class="ui-pop">
+              <div class="ui-menu">
+                <div class="ui-option is-selected" data-option data-value="wb1" data-label="Kantor Pusat">Kantor Pusat</div>
+                <div class="ui-option" data-option data-value="wb2" data-label="Pabrik Cirebon">Pabrik Cirebon</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ui-field ui-col-12">
+          <label class="ui-label">Penanggung jawab</label>
+          <div class="ui-pop-anchor" data-combo>
+            <button class="ui-control ui-select-trigger" data-pop-trigger aria-expanded="false">
+              <span class="ui-select-trigger__value" data-combo-label>Siti Nurhaliza</span>
+              <i class="bx bx-chevron-down ui-select-trigger__chevron"></i>
+            </button>
+            <input type="hidden" data-combo-value value="102">
+            <div class="ui-pop ui-pop--w-lg">
+              <div class="ui-pop__search"><i class="bx bx-search"></i><input placeholder="Cari karyawan…" data-combo-search></div>
+              <div class="ui-menu">
+                <div class="ui-option is-selected" data-option data-value="102" data-label="Siti Nurhaliza"><span class="ui-avatar">SN</span><span class="ui-menu__item-text">Siti Nurhaliza</span></div>
+                <div class="ui-option" data-option data-value="101" data-label="Ahmad Fauzi"><span class="ui-avatar">AF</span><span class="ui-menu__item-text">Ahmad Fauzi</span></div>
+                <div class="ui-option" data-option data-value="103" data-label="Budi Santoso"><span class="ui-avatar">BS</span><span class="ui-menu__item-text">Budi Santoso</span></div>
+              </div>
+              <div class="ui-pop__empty" data-combo-empty hidden>Tidak ada yang cocok.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ui-field ui-col-12">
+          <label class="ui-label">Status</label>
+          <div class="ds-row">
+            <label class="ui-check-label"><input type="checkbox" class="ui-checkbox" checked> Aktif</label>
+            <label class="ui-check-label"><input type="checkbox" class="ui-checkbox" checked> Tampil di laporan</label>
+          </div>
+        </div>
+
+        <div class="ui-field ui-col-12">
+          <label class="ui-label">Catatan</label>
+          <textarea class="ui-control ui-textarea" placeholder="Opsional…"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ui-drawer__foot">
+    <button class="ui-btn ui-btn-ghost ui-btn-danger-soft" data-toast="Departemen dihapus." data-toast-type="danger"><i class="bx bx-trash"></i> Hapus</button>
+    <button class="ui-btn ui-btn-secondary" data-close>Batal</button>
+    <button class="ui-btn ui-btn-primary" data-close data-toast="Departemen disimpan." data-toast-type="success">Simpan</button>
+  </div>
+</aside>
+
+<!-- ============================================ DRAWER: GENERATE SCOPE --- -->
+<div class="ui-scrim" data-scrim="drawer-generate"></div>
+<aside class="ui-drawer ui-drawer--lg" id="drawer-generate" aria-hidden="true" aria-label="Generate">
+  <div class="ui-drawer__head">
+    <div>
+      <div class="ui-drawer__title">Generate</div>
+      <div class="ui-drawer__desc">Pilih cakupan — tidak lagi selalu “semua karyawan”.</div>
+    </div>
+    <button class="ui-btn ui-btn-ghost ui-btn-icon" data-close aria-label="Tutup" style="width:30px;height:30px"><i class="bx bx-x"></i></button>
+  </div>
+
+  <div class="ui-drawer__body">
+    <div class="ui-form-section">
+      <div class="ui-form-section__title">Cakupan</div>
+      <div class="ds-row" style="gap:12px">
+        <label class="ui-check-label"><input type="radio" name="scope" class="ui-radio" value="group" data-scope-radio checked> Per group</label>
+        <label class="ui-check-label"><input type="radio" name="scope" class="ui-radio" value="employee" data-scope-radio> Per karyawan</label>
+        <label class="ui-check-label"><input type="radio" name="scope" class="ui-radio" value="all" data-scope-radio> Semua</label>
+      </div>
+
+      <div data-scope-panel="group">
+        <div class="ui-field">
+          <label class="ui-label">Departemen</label>
+          <div class="ui-pop-anchor" data-multi>
+            <button class="ui-control ui-select-trigger" data-pop-trigger aria-expanded="false">
+              <span class="ui-multi" data-multi-chips>
+                <span class="ui-select-trigger__value is-placeholder" data-multi-placeholder data-placeholder="Pilih departemen…">Pilih departemen…</span>
+              </span>
+              <i class="bx bx-chevron-down ui-select-trigger__chevron"></i>
+            </button>
+            <div class="ui-pop ui-pop--w-lg">
+              <div class="ui-menu">
+                <div class="ui-option" data-option data-value="d1" data-label="Produksi"><input type="checkbox" class="ui-checkbox" tabindex="-1"><span class="ui-menu__item-text">Produksi</span><span class="ui-option__meta">96</span></div>
+                <div class="ui-option" data-option data-value="d2" data-label="Gudang"><input type="checkbox" class="ui-checkbox" tabindex="-1"><span class="ui-menu__item-text">Gudang</span><span class="ui-option__meta">34</span></div>
+                <div class="ui-option" data-option data-value="d3" data-label="Maintenance"><input type="checkbox" class="ui-checkbox" tabindex="-1"><span class="ui-menu__item-text">Maintenance</span><span class="ui-option__meta">21</span></div>
+              </div>
+              <div class="ui-pop__foot"><span data-multi-count>0 dipilih</span><span>Esc tutup</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ui-field" style="margin-top:12px">
+          <label class="ui-label">Periode</label>
+          <input class="ui-control" value="November 2026">
+        </div>
+      </div>
+
+      <div data-scope-panel="employee" hidden>
+        <div class="ui-field">
+          <label class="ui-label">Karyawan</label>
+          <div class="ui-pop-anchor" data-multi>
+            <button class="ui-control ui-select-trigger" data-pop-trigger aria-expanded="false">
+              <span class="ui-multi" data-multi-chips>
+                <span class="ui-select-trigger__value is-placeholder" data-multi-placeholder data-placeholder="Pilih karyawan…">Pilih karyawan…</span>
+              </span>
+              <i class="bx bx-chevron-down ui-select-trigger__chevron"></i>
+            </button>
+            <div class="ui-pop ui-pop--w-lg">
+              <div class="ui-pop__search"><i class="bx bx-search"></i><input placeholder="Cari nama / NIK…" data-multi-search></div>
+              <div class="ui-menu">
+                <div class="ui-option" data-option data-value="101" data-label="Ahmad Fauzi" data-meta="240101"><input type="checkbox" class="ui-checkbox" tabindex="-1"><span class="ui-avatar">AF</span><span class="ui-menu__item-text">Ahmad Fauzi</span><span class="ui-option__meta">240101</span></div>
+                <div class="ui-option" data-option data-value="102" data-label="Siti Nurhaliza" data-meta="240102"><input type="checkbox" class="ui-checkbox" tabindex="-1"><span class="ui-avatar">SN</span><span class="ui-menu__item-text">Siti Nurhaliza</span><span class="ui-option__meta">240102</span></div>
+                <div class="ui-option" data-option data-value="103" data-label="Budi Santoso" data-meta="240103"><input type="checkbox" class="ui-checkbox" tabindex="-1"><span class="ui-avatar">BS</span><span class="ui-menu__item-text">Budi Santoso</span><span class="ui-option__meta">240103</span></div>
+              </div>
+              <div class="ui-pop__foot"><span data-multi-count>0 dipilih</span><span>Esc tutup</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="ui-field" style="margin-top:12px">
+          <label class="ui-label">Tanggal</label>
+          <input class="ui-control" type="date" value="2026-11-26">
+        </div>
+      </div>
+
+      <div data-scope-panel="all" hidden>
+        <div class="ui-alert ui-alert--warning">
+          <i class="bx bx-error"></i>
+          <div><div class="ui-alert__title">Cakupan penuh</div>242 karyawan diproses. Perkiraan waktu 3–5 menit. Proses bisa dipantau di daftar job.</div>
+        </div>
+      </div>
+
+      <label class="ui-check-label" style="margin-top:12px">
+        <input type="checkbox" class="ui-checkbox" checked> Hitung ulang lembur yang sudah ada
+      </label>
+    </div>
+  </div>
+
+  <div class="ui-drawer__foot">
+    <button class="ui-btn ui-btn-secondary" data-close>Batal</button>
+    <button class="ui-btn ui-btn-primary" data-close data-toast="Job generate dimulai untuk cakupan terpilih." data-toast-type="success">
+      <i class="bx bx-play"></i> Jalankan
+    </button>
+  </div>
+</aside>
+
+<!-- ================================================== LAYER: MODAL --- -->
+<div class="ui-scrim ui-modal-scrim" data-scrim="modal-confirm"></div>
+<div class="ui-modal" id="modal-confirm" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title" aria-hidden="true">
+  <div class="ui-modal__head">
+    <div class="ds-row" style="align-items:flex-start;gap:10px">
+      <span class="ui-dialog-icon is-danger"><i class="bx bx-trash"></i></span>
+      <div>
+        <div class="ui-modal__title" id="modal-confirm-title">Hapus departemen?</div>
+        <p class="ui-text-xs" style="margin-top:2px">Tindakan ini tidak bisa dibatalkan.</p>
+      </div>
+    </div>
+  </div>
+  <div class="ui-modal__body">
+    Departemen <strong>HRD — Human Resource &amp; Development</strong> akan dihapus. 12 karyawan yang terhubung
+    harus dipindahkan ke departemen lain terlebih dahulu.
+  </div>
+  <div class="ui-modal__foot">
+    <button class="ui-btn ui-btn-secondary" data-close>Batal</button>
+    <button class="ui-btn ui-btn-danger" data-close data-toast="Departemen HRD dihapus." data-toast-type="danger">Ya, hapus</button>
+  </div>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

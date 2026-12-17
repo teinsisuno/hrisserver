@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HRIS</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Ikon & font lokal: tidak bergantung CDN. -->
+    <link rel="stylesheet" href="/vendor/boxicons.min.css" />
+    <script>
+      // Tema dipasang sebelum render agar tidak berkedip.
+      ;(function () {
+        var stored = localStorage.getItem('theme')
+        var dark = stored
+          ? stored === 'dark'
+          : window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (dark) document.documentElement.classList.add('dark')
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="ui-overlay-root"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

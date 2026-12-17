@@ -1,0 +1,31 @@
+# build & artefak
+*.exe
+*.exe~
+/api/server
+/api/server.exe
+/hris-*
+*.log
+
+# rahasia
+.env
+.env.local
+.env.*.local
+
+# dependency & hasil build frontend
+web/node_modules/
+web/dist/
+/api/vendor/
+
+# editor & OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+.idea/
+.vscode/
+
+# berkas sementara
+/tmp/
+*.tmp
+
+# berkas publik hasil unggahan (logo cabang, lampiran)
+/storage/

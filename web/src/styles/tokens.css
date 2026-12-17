@@ -1,0 +1,228 @@
+/* =========================================================================
+   HRIS DESIGN SYSTEM — TOKENS
+   Satu-satunya sumber warna & ukuran. Komponen tidak menulis nilai mentah.
+   Lapisan:
+     1. primitif  → ramp warna mentah (jangan dipakai langsung di komponen)
+     2. semantik  → peran: surface, ink, line, brand, status
+     3. komponen  → ukuran kontrol, tabel, drawer, bayangan
+     4. layout    → shell aplikasi (topbar, sidebar, padding, footer)
+   ========================================================================= */
+
+/* Font dimuat dari folder lokal — tidak bergantung CDN/internet. */
+@font-face {
+  font-family: "Roboto Condensed";
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("../fonts/RobotoCondensed-VariableFont_wght.ttf") format("truetype");
+}
+
+:root {
+  /* ---------- 1. PRIMITIF ---------- */
+  --c-white: #ffffff;
+  --c-slate-25: #fbfcfe;
+  --c-slate-50: #f5f7fb;
+  --c-slate-100: #eef1f8;
+  --c-slate-200: #e3e8f1;
+  --c-slate-300: #ccd4e2;
+  --c-slate-400: #9aa6b8;
+  --c-slate-500: #6f7c90;
+  --c-slate-600: #556274;
+  --c-slate-700: #3b4657;
+  --c-slate-800: #26303f;
+  --c-slate-900: #131a26;
+  --c-slate-950: #0a0f17;
+
+  --c-teal-50: #ecfdf9;
+  --c-teal-100: #ccfbf1;
+  --c-teal-200: #99f6e4;
+  --c-teal-500: #14b8a6;
+  --c-teal-600: #0f9c92;
+  --c-teal-700: #0f766e;
+  --c-teal-800: #115e59;
+
+  --c-green-50: #ecfdf5;
+  --c-green-100: #d1fae5;
+  --c-green-600: #059669;
+  --c-green-700: #047857;
+
+  --c-amber-50: #fffbeb;
+  --c-amber-100: #fef3c7;
+  --c-amber-600: #d97706;
+  --c-amber-700: #b45309;
+
+  --c-red-50: #fef2f2;
+  --c-red-100: #fee2e2;
+  --c-red-600: #dc2626;
+  --c-red-700: #b91c1c;
+
+  --c-cyan-50: #ecfeff;
+  --c-cyan-100: #cffafe;
+  --c-cyan-600: #0891b2;
+  --c-cyan-700: #0e7490;
+
+  /* ---------- 2. SEMANTIK (LIGHT) ---------- */
+  --surface-page: #eef0f8;
+  --surface-card: #ffffff;
+  --surface-panel: #ffffff;
+  --surface-sunken: #f5f7fb;
+  --surface-hover: #f1f4fa;
+  --surface-active: #e7ecf5;
+  --surface-inverse: #131a26;
+
+  --ink-strong: #0f1724;
+  --ink: #2b3646;
+  --ink-muted: #64718a;
+  --ink-soft: #93a0b4;
+  --ink-on-brand: #ffffff;
+
+  --line-soft: #e8ecf4;
+  --line: #dde3ee;
+  --line-strong: #c6cfdd;
+
+  --brand: #0f766e;
+  --brand-hover: #0c635c;
+  --brand-active: #0a544e;
+  --brand-soft: #e6f7f4;
+  --brand-soft-line: #b6e6df;
+  --brand-ring: rgba(15, 118, 110, 0.22);
+
+  --success: #059669;
+  --success-soft: #e8f7f0;
+  --success-ink: #04694b;
+  --warning: #d97706;
+  --warning-soft: #fdf3e3;
+  --warning-ink: #96500a;
+  --danger: #dc2626;
+  --danger-soft: #fdeced;
+  --danger-ink: #a71d1d;
+  --info: #0891b2;
+  --info-soft: #e6f6fb;
+  --info-ink: #0a6d86;
+
+  --overlay: rgba(15, 23, 36, 0.52);
+  --overlay-soft: rgba(15, 23, 36, 0.12);
+
+  /* ---------- 3. KOMPONEN ---------- */
+  --font-sans: "Roboto Condensed", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 18px;
+  --fs-2xl: 22px;
+  --fs-3xl: 26px;
+
+  --ctl-h-sm: 32px;
+  --ctl-h: 36px;
+  --ctl-h-lg: 44px;
+  --ctl-px-sm: 8px;
+  --ctl-px: 12px;
+  --ctl-fs: var(--fs-sm);
+
+  --row-py: 8px;
+  --row-px: 12px;
+  --table-head-h: 36px;
+
+  --r-xs: 4px;
+  --r-sm: 6px;   /* kontrol & kartu — sesuai uistyle.md */
+  --r-md: 8px;   /* panel popover */
+  --r-lg: 12px;
+  --r-pill: 999px;
+
+  --ring-w: 2px;
+  --shadow-1: 0 1px 2px rgba(15, 23, 36, 0.06);
+  --shadow-2: 0 1px 3px rgba(15, 23, 36, 0.08), 0 4px 12px rgba(15, 23, 36, 0.05);
+  --shadow-3: 0 8px 24px rgba(15, 23, 36, 0.12), 0 2px 6px rgba(15, 23, 36, 0.06);
+  --shadow-4: 0 24px 48px rgba(15, 23, 36, 0.18);
+  --shadow-pop: 0 12px 32px -8px rgba(15, 23, 36, 0.22),
+    0 2px 8px rgba(15, 23, 36, 0.06);
+
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --z-sticky: 30;
+  --z-drawer: 60;
+  --z-modal: 70;
+  --z-pop: 80;
+  --z-toast: 90;
+
+  /* ---------- 4. LAYOUT ---------- */
+  --topbar-h: 48px;
+  --sidebar-w: 220px;
+  --sidebar-w-collapsed: 72px;
+  --sidebar-head-h: 48px;
+  --page-pad: 16px;
+  --footer-h: 33px;
+  --table-max-h: calc(100dvh - 16rem);
+}
+
+/* ---------- 2b. SEMANTIK (DARK) ---------- */
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-page: #060b14;
+  --surface-card: #0f1a2a;
+  --surface-panel: #132033;
+  --surface-sunken: #0b1421;
+  --surface-hover: #17253a;
+  --surface-active: #1d2f49;
+  --surface-inverse: #f1f5f9;
+
+  --ink-strong: #f2f6fb;
+  --ink: #d7e0ec;
+  --ink-muted: #9aa9bf;
+  --ink-soft: #6b7c94;
+  --ink-on-brand: #04241f;
+
+  --line-soft: #1a2a41;
+  --line: #22334c;
+  --line-strong: #2e4462;
+
+  --brand: #2dd4bf;
+  --brand-hover: #5eead4;
+  --brand-active: #99f6e4;
+  --brand-soft: rgba(45, 212, 191, 0.12);
+  --brand-soft-line: rgba(45, 212, 191, 0.28);
+  --brand-ring: rgba(45, 212, 191, 0.3);
+
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.12);
+  --success-ink: #6ee7b7;
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.12);
+  --warning-ink: #fcd34d;
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --danger-ink: #fca5a5;
+  --info: #22d3ee;
+  --info-soft: rgba(34, 211, 238, 0.12);
+  --info-ink: #67e8f9;
+
+  --overlay: rgba(2, 6, 14, 0.68);
+  --overlay-soft: rgba(2, 6, 14, 0.3);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 1px 3px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-4: 0 24px 48px rgba(0, 0, 0, 0.6);
+  --shadow-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.6),
+    0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- Kepadatan layar (target utama 1366×768) ---------- */
+@media (max-width: 1440px) {
+  :root {
+    --page-pad: 12px;
+  }
+}
+
+@media (min-width: 1536px) {
+  :root {
+    --sidebar-w: 240px;
+  }
+}
