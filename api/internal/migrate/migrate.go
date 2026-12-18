@@ -30,6 +30,10 @@ func Run(ctx context.Context, dsn, dir string) (Result, error) {
 		return Result{}, fmt.Errorf("DSN tidak valid: %w", err)
 	}
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	if cfg.RuntimeParams == nil {
+		cfg.RuntimeParams = map[string]string{}
+	}
+	cfg.RuntimeParams["client_encoding"] = "UTF8"
 
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
