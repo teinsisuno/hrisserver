@@ -1,4 +1,4 @@
-// Package db menyediakan satu pool koneksi MySQL untuk kedua engine.
+// Package db menyediakan satu pool koneksi PostgreSQL untuk kedua engine.
 //
 // Aplikasi ini sengaja memakai satu database: tabel core tanpa prefix dan
 // tabel supervisor berprefix sup_. Pemisahan ditegakkan di kode (Deps per
@@ -11,13 +11,13 @@ import (
 	"fmt"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 func Open(dsn string) (*sql.DB, error) {
-	conn, err := sql.Open("mysql", dsn)
+	conn, err := sql.Open("pgx", dsn)
 	if err != nil {
-		return nil, fmt.Errorf("buka mysql: %w", err)
+		return nil, fmt.Errorf("buka postgresql: %w", err)
 	}
 	conn.SetMaxOpenConns(20)
 	conn.SetMaxIdleConns(10)
@@ -27,7 +27,7 @@ func Open(dsn string) (*sql.DB, error) {
 	defer cancel()
 	if err := conn.PingContext(ctx); err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("ping mysql: %w", err)
+		return nil, fmt.Errorf("ping postgresql: %w", err)
 	}
 	return conn, nil
 }

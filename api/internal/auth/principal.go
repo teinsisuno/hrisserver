@@ -108,7 +108,7 @@ func Load(ctx context.Context, db *sql.DB, userID int64) (*Principal, error) {
 	var employeeID sql.NullInt64
 	var phone sql.NullString
 	err := db.QueryRowContext(ctx, `SELECT id, name, email, employee_id, phone, is_active, work_base_scope_all
-		FROM users WHERE id = ? AND deleted_at IS NULL`, userID).
+		FROM users WHERE id = $1 AND deleted_at IS NULL`, userID).
 		Scan(&p.User.ID, &p.User.Name, &p.User.Email, &employeeID, &phone,
 			&p.User.IsActive, &p.User.WorkBaseScopeAll)
 	if err != nil {
@@ -123,7 +123,7 @@ func Load(ctx context.Context, db *sql.DB, userID int64) (*Principal, error) {
 
 	rows, err := db.QueryContext(ctx, `SELECT r.code, r.name, r.engine_access, r.all_permissions
 		FROM roles r JOIN user_roles ur ON ur.role_id = r.id
-		WHERE ur.user_id = ? ORDER BY r.id`, userID)
+		WHERE ur.user_id = $1 ORDER BY r.id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("muat role: %w", err)
 	}
@@ -156,11 +156,11 @@ func Load(ctx context.Context, db *sql.DB, userID int64) (*Principal, error) {
 	}
 
 	permRows, err := db.QueryContext(ctx, `SELECT rp.resource, COALESCE(p.engine, ''),
-			MAX(rp.can_view), MAX(rp.can_create), MAX(rp.can_update), MAX(rp.can_delete)
+			bool_or(rp.can_view), bool_or(rp.can_create), bool_or(rp.can_update), bool_or(rp.can_delete)
 		FROM role_permissions rp
 		JOIN user_roles ur ON ur.role_id = rp.role_id
 		LEFT JOIN permissions p ON p.resource = rp.resource
-		WHERE ur.user_id = ?
+		WHERE ur.user_id = $1
 		GROUP BY rp.resource, p.engine`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("muat izin: %w", err)

@@ -40,12 +40,12 @@ func AllowedWorkBases(ctx context.Context, db *sql.DB, p *Principal) ([]WorkBase
 
 	query := `SELECT w.id, w.code, w.name
 		FROM work_bases w
-		WHERE w.deleted_at IS NULL AND w.is_active = 1`
+		WHERE w.deleted_at IS NULL AND w.is_active = TRUE`
 	args := []any{}
 	if !p.User.WorkBaseScopeAll {
 		query += ` AND EXISTS (
 			SELECT 1 FROM user_work_bases uwb
-			WHERE uwb.work_base_id = w.id AND uwb.user_id = ?)`
+			WHERE uwb.work_base_id = w.id AND uwb.user_id = $1)`
 		args = append(args, p.User.ID)
 	}
 	query += ` ORDER BY w.sort_order, w.name`

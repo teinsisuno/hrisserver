@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"time"
-
-	"github.com/go-sql-driver/mysql"
 
 	"github.com/hris-majalengka/api/internal/config"
 	"github.com/hris-majalengka/api/internal/httpx"
@@ -38,12 +38,17 @@ func (h *handler) getInstance(w http.ResponseWriter, r *http.Request) {
 
 // instanceIdentity menyusun kunci instalasi. Dua instalasi dengan kode cabang
 // sama tetap berbeda bila host atau nama database berbeda.
+func instanceKey(cfg config.Config) string {
+	parsed, err := url.Parse(cfg.DSN)
+	if err == nil && (parsed.Scheme == "postgres" || parsed.Scheme == "postgresql") && parsed.Host != "" {
+		return cfg.BranchID + "@" + parsed.Host + "/" + strings.TrimPrefix(parsed.Path, "/")
+	}
+	return cfg.BranchID
+}
+
 func (h *handler) instanceIdentity(ctx context.Context) httpx.H {
 	cfg := h.deps.Cfg
-	key := cfg.BranchID
-	if parsed, err := mysql.ParseDSN(cfg.DSN); err == nil {
-		key = cfg.BranchID + "@" + parsed.Addr + "/" + parsed.DBName
-	}
+	key := instanceKey(cfg)
 
 	data := httpx.H{
 		"key":             key,
@@ -132,7 +137,7 @@ func (h *handler) databaseIdentity(ctx context.Context) httpx.H {
 	}
 
 	var name, server string
-	if err := h.deps.DB.QueryRowContext(ctx, `SELECT DATABASE(), VERSION()`).Scan(&name, &server); err != nil {
+	if err := h.deps.DB.QueryRowContext(ctx, `SELECT current_database(), version()`).Scan(&name, &server); err != nil {
 		return data
 	}
 	data["name"] = name
@@ -140,7 +145,7 @@ func (h *handler) databaseIdentity(ctx context.Context) httpx.H {
 
 	var tables int
 	if err := h.deps.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.tables
-		WHERE table_schema = DATABASE()`).Scan(&tables); err == nil {
+		WHERE table_schema = current_schema()`).Scan(&tables); err == nil {
 		data["tables"] = tables
 	}
 

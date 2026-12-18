@@ -45,7 +45,7 @@ func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
 		isActive bool
 	)
 	err := m.db.QueryRowContext(r.Context(),
-		`SELECT id, password_hash, is_active FROM users WHERE email = ? AND deleted_at IS NULL`,
+		`SELECT id, password_hash, is_active FROM users WHERE email = $1 AND deleted_at IS NULL`,
 		req.Email).Scan(&userID, &hash, &isActive)
 	if err == sql.ErrNoRows || (err == nil && !CheckPassword(hash, req.Password)) {
 		httpx.Error(w, http.StatusUnauthorized, "invalid_credentials", "Email atau kata sandi salah.")
@@ -72,7 +72,7 @@ func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := m.db.ExecContext(r.Context(),
-		`UPDATE users SET last_login_at = NOW(), last_login_ip = ? WHERE id = ?`,
+		`UPDATE users SET last_login_at = NOW(), last_login_ip = $1 WHERE id = $2`,
 		ClientIP(r), userID); err != nil {
 		// Kegagalan mencatat jejak login tidak boleh menggagalkan login.
 	}

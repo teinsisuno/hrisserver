@@ -17,8 +17,8 @@ type Config struct {
 	Timezone string
 	BranchID string
 
-	DSN       string
-	LegacyDSN string
+	DSN             string
+	MySQLSourceDSN  string
 
 	MigrationsDir string
 
@@ -40,8 +40,8 @@ func Load() (Config, error) {
 		Port:          env("APP_PORT", "8091"),
 		Timezone:      env("APP_TIMEZONE", "Asia/Jakarta"),
 		BranchID:      env("BRANCH_ID", ""),
-		DSN:           env("DATABASE_DSN", ""),
-		LegacyDSN:     env("LEGACY_DATABASE_DSN", ""),
+		DSN:            env("DATABASE_DSN", ""),
+		MySQLSourceDSN: env("MYSQL_SOURCE_DSN", ""),
 		MigrationsDir: env("MIGRATIONS_DIR", "../scripts/db"),
 		CookieName:    env("SESSION_COOKIE", "hris_session"),
 		CookieSecure:  env("SESSION_SECURE", "false") == "true",
@@ -68,7 +68,7 @@ func Load() (Config, error) {
 	}
 
 	if cfg.DSN == "" {
-		return Config{}, fmt.Errorf("DATABASE_DSN wajib diisi")
+		return Config{}, fmt.Errorf("DATABASE_DSN wajib diisi (URL PostgreSQL, mis. postgres://user:pass@127.0.0.1:5432/hris?sslmode=disable)")
 	}
 	if cfg.BranchID == "" {
 		return Config{}, fmt.Errorf("BRANCH_ID wajib diisi")

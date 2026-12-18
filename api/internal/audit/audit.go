@@ -47,9 +47,9 @@ func Record(ctx context.Context, tx *sql.Tx, entry Entry) error {
 	_, err = tx.ExecContext(ctx, `INSERT INTO audit_logs
 		(context, user_id, action, module, model_type, model_id,
 		 old_values, new_values, ip_address, user_agent, created_at, updated_at)
-		VALUES ('main', ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+		VALUES ('main', $1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, NOW(), NOW())`,
 		userID, entry.Action, entry.Module, entry.ModelType, entry.ModelID,
-		oldJSON, newJSON, nullableText(entry.IP, 45), nullableText(entry.UserAgent, 500))
+		jsonbParam(oldJSON), jsonbParam(newJSON), nullableText(entry.IP, 45), nullableText(entry.UserAgent, 500))
 	return err
 }
 
@@ -69,6 +69,13 @@ func FromRequest(r *http.Request) (string, string) {
 		ip = strings.TrimSpace(forwarded)
 	}
 	return ip, r.UserAgent()
+}
+
+func jsonbParam(value any) any {
+	if value == nil {
+		return nil
+	}
+	return value
 }
 
 func marshal(value any) (any, error) {
