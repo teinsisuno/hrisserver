@@ -56,7 +56,7 @@ func (h *handler) loadImportLookups(ctx context.Context) (*importLookups, error)
 	}
 
 	rows, err := h.deps.DB.QueryContext(ctx,
-		`SELECT code, id FROM work_bases WHERE deleted_at IS NULL AND is_active = 1`)
+		`SELECT code, id FROM work_bases WHERE deleted_at IS NULL AND is_active = TRUE`)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func (h *handler) loadImportLookups(ctx context.Context) (*importLookups, error)
 	rows.Close()
 
 	rows, err = h.deps.DB.QueryContext(ctx,
-		`SELECT code, id FROM departments WHERE deleted_at IS NULL AND is_active = 1`)
+		`SELECT code, id FROM departments WHERE deleted_at IS NULL AND is_active = TRUE`)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func (h *handler) loadImportLookups(ctx context.Context) (*importLookups, error)
 	rows.Close()
 
 	rows, err = h.deps.DB.QueryContext(ctx,
-		`SELECT code, id, department_id FROM positions WHERE deleted_at IS NULL AND is_active = 1`)
+		`SELECT code, id, department_id FROM positions WHERE deleted_at IS NULL AND is_active = TRUE`)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +110,7 @@ func (h *handler) loadImportLookups(ctx context.Context) (*importLookups, error)
 		items := map[string]bool{}
 		refRows, err := h.deps.DB.QueryContext(ctx,
 			`SELECT code FROM reference_items
-			 WHERE group_code = ? AND is_active = 1 AND deleted_at IS NULL`, group)
+			 WHERE group_code = $1 AND is_active = TRUE AND deleted_at IS NULL`, group)
 		if err != nil {
 			return nil, err
 		}
@@ -559,11 +559,12 @@ func (h *handler) importCommit(w http.ResponseWriter, r *http.Request) {
 			code = generated
 			results[i].Emp.Code = code
 		}
-		result, err := tx.ExecContext(r.Context(), `INSERT INTO employees
+		var id int64
+		err = tx.QueryRowContext(r.Context(), `INSERT INTO employees
 			(uuid, employee_code, nip, nik, name, is_active, created_by, updated_by)
-			VALUES (UUID(), ?, ?, ?, ?, 1, ?, ?)`,
+			VALUES (gen_random_uuid()::text, $1, $2, $3, $4, TRUE, $5, $6) RETURNING id`,
 			code, results[i].Emp.NIP, results[i].Emp.NIK, results[i].Emp.Name,
-			actorID(r), actorID(r))
+			actorID(r), actorID(r)).Scan(&id)
 		if err != nil {
 			if field, ok := duplicateField(err); ok {
 				httpx.FieldError(w, map[string]string{
@@ -574,7 +575,6 @@ func (h *handler) importCommit(w http.ResponseWriter, r *http.Request) {
 			h.fail(w, err, "Gagal menyimpan karyawan hasil impor.")
 			return
 		}
-		id, _ := result.LastInsertId()
 		if err := insertProfile(r.Context(), tx, id, results[i].Profile, actorID(r)); err != nil {
 			h.fail(w, err, "Gagal menyimpan profil hasil impor.")
 			return
@@ -619,13 +619,13 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 
 	query := `SELECT e.employee_code, COALESCE(e.nip,''), COALESCE(e.nik,''), e.name,
 			COALESCE(p.gender,''), COALESCE(p.place_of_birth,''),
-			COALESCE(DATE_FORMAT(p.date_of_birth,'%Y-%m-%d'),''),
+			COALESCE(to_char(p.date_of_birth,'YYYY-MM-DD'),''),
 			COALESCE(p.religion,''), COALESCE(p.marital_status,''), COALESCE(p.phone,''),
 			COALESCE(p.email,''), COALESCE(p.address,''),
 			COALESCE(wb.code,''), COALESCE(d.code,''), COALESCE(pos.code,''),
 			COALESCE(w.employment_status,''), COALESCE(w.contract_type,''),
-			COALESCE(w.payroll_cycle,''), DATE_FORMAT(w.start_date,'%Y-%m-%d'),
-			COALESCE(DATE_FORMAT(w.tenure_start_date,'%Y-%m-%d'),''),
+			COALESCE(w.payroll_cycle,''), to_char(w.start_date,'YYYY-MM-DD'),
+			COALESCE(to_char(w.tenure_start_date,'YYYY-MM-DD'),''),
 			COALESCE(p.ptkp,''), COALESCE(p.bank_name,''), COALESCE(p.bank_account_number,''),
 			COALESCE(p.bank_account_name,''), COALESCE(p.bank_cabang,''),
 			COALESCE(p.bpjs_ketenagakerjaan,''), COALESCE(p.bpjs_kesehatan,''), COALESCE(p.npwp,'')

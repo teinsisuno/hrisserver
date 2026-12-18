@@ -26,9 +26,9 @@ type familyRow struct {
 }
 
 const familySelect = `SELECT id, relation, name, gender, nik,
-		DATE_FORMAT(date_of_birth, '%Y-%m-%d'), education, occupation,
+		to_char(date_of_birth, 'YYYY-MM-DD'), education, occupation,
 		is_dependent, is_emergency_contact, emergency_phone, created_at, updated_at
-	FROM employee_families WHERE employee_id = ? AND deleted_at IS NULL`
+	FROM employee_families WHERE employee_id = $1 AND deleted_at IS NULL`
 
 func scanFamily(scanner interface{ Scan(dest ...any) error }) (*familyRow, error) {
 	row := &familyRow{}
@@ -75,7 +75,7 @@ func (h *handler) listFamilies(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := h.deps.DB.QueryContext(r.Context(), familySelect+
-		` ORDER BY FIELD(relation, 'spouse','child','parent','sibling','other'), name`, id)
+		` ORDER BY array_position(ARRAY['spouse','child','parent','sibling','other']::text[], relation), name`, id)
 	if err != nil {
 		h.fail(w, err, "Gagal memuat keluarga karyawan.")
 		return
@@ -152,7 +152,7 @@ func (h *handler) createFamily(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) readFamily(ctx context.Context, employeeID, familyID int64) (*familyRow, error) {
 	return scanFamily(h.deps.DB.QueryRowContext(ctx,
-		familySelect+` AND id = ?`, employeeID, familyID))
+		familySelect+` AND id = $2`, employeeID, familyID))
 }
 
 func (h *handler) updateFamily(w http.ResponseWriter, r *http.Request) {
@@ -198,10 +198,10 @@ func (h *handler) updateFamily(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(), `UPDATE employee_families SET
-		relation = ?, name = ?, gender = ?, nik = ?, date_of_birth = ?, education = ?,
-		occupation = ?, is_dependent = ?, is_emergency_contact = ?, emergency_phone = ?,
-		updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND employee_id = ? AND deleted_at IS NULL`,
+		relation = $1, name = $2, gender = $3, nik = $4, date_of_birth = $5, education = $6,
+		occupation = $7, is_dependent = $8, is_emergency_contact = $9, emergency_phone = $10,
+		updated_by = $11, updated_at = NOW()
+		WHERE id = $12 AND employee_id = $13 AND deleted_at IS NULL`,
 		in.Relation, in.Name, in.Gender, in.NIK, in.DateOfBirth, in.Education,
 		in.Occupation, in.IsDependent, in.IsEmergencyContact, in.EmergencyPhone,
 		actorID(r), familyID, employeeID); err != nil {
@@ -291,7 +291,7 @@ func (h *handler) deleteFamily(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`DELETE FROM employee_families WHERE id = ? AND employee_id = ?`, familyID, employeeID); err != nil {
+		`DELETE FROM employee_families WHERE id = $1 AND employee_id = $2`, familyID, employeeID); err != nil {
 		h.fail(w, err, "Gagal menghapus keluarga.")
 		return
 	}

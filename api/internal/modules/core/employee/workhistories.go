@@ -32,7 +32,7 @@ func (h *handler) workHistories(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN work_bases wb ON wb.id = w.work_base_id
 		LEFT JOIN departments d ON d.id = w.department_id
 		LEFT JOIN positions p ON p.id = w.position_id
-		WHERE w.employee_id = ? AND w.deleted_at IS NULL
+		WHERE w.employee_id = $1 AND w.deleted_at IS NULL
 		ORDER BY w.start_date DESC, w.id DESC`, id)
 	if err != nil {
 		h.fail(w, err, "Gagal memuat riwayat pekerjaan.")

@@ -59,10 +59,10 @@ type documentRow struct {
 }
 
 const documentSelect = `SELECT id, uuid, document_type, document_number, title, description,
-		file_name, file_size, mime_type, DATE_FORMAT(issue_date, '%Y-%m-%d'),
-		DATE_FORMAT(expiry_date, '%Y-%m-%d'), issued_by, verification_status,
+		file_name, file_size, mime_type, to_char(issue_date, 'YYYY-MM-DD'),
+		to_char(expiry_date, 'YYYY-MM-DD'), issued_by, verification_status,
 		verification_notes, created_at, updated_at
-	FROM employee_documents WHERE employee_id = ? AND deleted_at IS NULL`
+	FROM employee_documents WHERE employee_id = $1 AND deleted_at IS NULL`
 
 func scanDocument(scanner interface{ Scan(dest ...any) error }) (*documentRow, error) {
 	row := &documentRow{}
@@ -198,21 +198,21 @@ func (h *handler) createDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO employee_documents
+	var documentID int64
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO employee_documents
 		(uuid, employee_id, document_type, document_number, title, description,
 		 file_path, file_name, file_size, mime_type, issue_date, expiry_date, issued_by,
 		 verification_status, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending', $13, $14) RETURNING id`,
 		id, documentType, nullableForm(r.FormValue("document_number")), title,
 		nullableForm(r.FormValue("description")), relative, storedName, strconv.FormatInt(size, 10),
 		mimeType, nullableForm(issueDate), nullableForm(expiryDate),
-		nullableForm(r.FormValue("issued_by")), actorID(r), actorID(r))
+		nullableForm(r.FormValue("issued_by")), actorID(r), actorID(r)).Scan(&documentID)
 	if err != nil {
 		_ = os.Remove(h.absolutePath(relative))
 		h.fail(w, err, "Gagal menyimpan dokumen.")
 		return
 	}
-	documentID, _ := result.LastInsertId()
 	if err := h.record(r, tx, "create", "employee_document", documentID, nil, httpx.H{
 		"employee_id": id, "document_type": documentType, "title": title,
 		"file_name": storedName, "file_size": size,
@@ -237,7 +237,7 @@ func (h *handler) createDocument(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) readDocument(ctx context.Context, employeeID, documentID int64) (*documentRow, error) {
 	return scanDocument(h.deps.DB.QueryRowContext(ctx,
-		documentSelect+` AND id = ?`, employeeID, documentID))
+		documentSelect+` AND id = $2`, employeeID, documentID))
 }
 
 func (h *handler) updateDocument(w http.ResponseWriter, r *http.Request) {
@@ -336,10 +336,10 @@ func (h *handler) updateDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(), `UPDATE employee_documents SET
-		document_type = ?, document_number = ?, title = ?, description = ?,
-		issue_date = ?, expiry_date = ?, issued_by = ?, verification_notes = ?,
-		updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND employee_id = ? AND deleted_at IS NULL`,
+		document_type = $1, document_number = $2, title = $3, description = $4,
+		issue_date = $5, expiry_date = $6, issued_by = $7, verification_notes = $8,
+		updated_by = $9, updated_at = NOW()
+		WHERE id = $10 AND employee_id = $11 AND deleted_at IS NULL`,
 		documentType, nullableForm(number), title, nullableForm(description),
 		nullableForm(issueDate), nullableForm(expiryDate), nullableForm(issuedBy),
 		nullableForm(notes), actorID(r), documentID, employeeID); err != nil {
@@ -376,7 +376,7 @@ func (h *handler) deleteDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	var filePath string
 	err := h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT file_path FROM employee_documents WHERE id = ? AND employee_id = ? AND deleted_at IS NULL`,
+		`SELECT file_path FROM employee_documents WHERE id = $1 AND employee_id = $2 AND deleted_at IS NULL`,
 		documentID, employeeID).Scan(&filePath)
 	if errors.Is(err, sql.ErrNoRows) {
 		httpx.NotFound(w, "Dokumen tidak ditemukan.")
@@ -394,7 +394,7 @@ func (h *handler) deleteDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`DELETE FROM employee_documents WHERE id = ? AND employee_id = ?`, documentID, employeeID); err != nil {
+		`DELETE FROM employee_documents WHERE id = $1 AND employee_id = $2`, documentID, employeeID); err != nil {
 		h.fail(w, err, "Gagal menghapus dokumen.")
 		return
 	}
@@ -425,7 +425,7 @@ func (h *handler) downloadDocument(w http.ResponseWriter, r *http.Request) {
 	var filePath, fileName, mimeType string
 	err := h.deps.DB.QueryRowContext(r.Context(),
 		`SELECT file_path, file_name, COALESCE(mime_type,'application/octet-stream')
-		 FROM employee_documents WHERE id = ? AND employee_id = ? AND deleted_at IS NULL`,
+		 FROM employee_documents WHERE id = $1 AND employee_id = $2 AND deleted_at IS NULL`,
 		documentID, employeeID).Scan(&filePath, &fileName, &mimeType)
 	if errors.Is(err, sql.ErrNoRows) {
 		httpx.NotFound(w, "Dokumen tidak ditemukan.")
@@ -448,7 +448,7 @@ func (h *handler) showPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	var photo sql.NullString
 	err := h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT photo FROM employees WHERE id = ? AND deleted_at IS NULL`, id).Scan(&photo)
+		`SELECT photo FROM employees WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&photo)
 	if errors.Is(err, sql.ErrNoRows) {
 		httpx.NotFound(w, "Karyawan tidak ditemukan.")
 		return
@@ -499,7 +499,7 @@ func (h *handler) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 
 	var old sql.NullString
 	_ = h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT photo FROM employees WHERE id = ?`, id).Scan(&old)
+		`SELECT photo FROM employees WHERE id = $1`, id).Scan(&old)
 	tx, err := h.deps.DB.BeginTx(r.Context(), nil)
 	if err != nil {
 		_ = os.Remove(h.absolutePath(relative))
@@ -508,7 +508,7 @@ func (h *handler) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE employees SET photo = ?, updated_by = ?, updated_at = NOW() WHERE id = ?`,
+		`UPDATE employees SET photo = $1, updated_by = $2, updated_at = NOW() WHERE id = $3`,
 		relative, actorID(r), id); err != nil {
 		_ = os.Remove(h.absolutePath(relative))
 		h.fail(w, err, "Gagal menyimpan foto.")
@@ -539,7 +539,7 @@ func (h *handler) deletePhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	var old sql.NullString
 	err := h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT photo FROM employees WHERE id = ? AND deleted_at IS NULL`, id).Scan(&old)
+		`SELECT photo FROM employees WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&old)
 	if errors.Is(err, sql.ErrNoRows) {
 		httpx.NotFound(w, "Karyawan tidak ditemukan.")
 		return
@@ -560,7 +560,7 @@ func (h *handler) deletePhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE employees SET photo = NULL, updated_by = ?, updated_at = NOW() WHERE id = ?`,
+		`UPDATE employees SET photo = NULL, updated_by = $1, updated_at = NOW() WHERE id = $2`,
 		actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menghapus foto.")
 		return

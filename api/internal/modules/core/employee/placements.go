@@ -129,7 +129,7 @@ func (h *handler) savePlacement(w http.ResponseWriter, r *http.Request) {
 		prefix := "changes." + itoa(int64(i)) + "."
 		var employeeExists int
 		if err := tx.QueryRowContext(r.Context(),
-			`SELECT COUNT(*) FROM employees WHERE id = ? AND deleted_at IS NULL`,
+			`SELECT COUNT(*) FROM employees WHERE id = $1 AND deleted_at IS NULL`,
 			change.EmployeeID).Scan(&employeeExists); err != nil {
 			h.fail(w, err, "Gagal memeriksa karyawan.")
 			return
@@ -142,7 +142,7 @@ func (h *handler) savePlacement(w http.ResponseWriter, r *http.Request) {
 		var hasBase int
 		if err := tx.QueryRowContext(r.Context(),
 			`SELECT COUNT(*) FROM employee_work_histories
-			 WHERE employee_id = ? AND work_base_id IS NOT NULL AND deleted_at IS NULL`,
+			 WHERE employee_id = $1 AND work_base_id IS NOT NULL AND deleted_at IS NULL`,
 			change.EmployeeID).Scan(&hasBase); err != nil {
 			h.fail(w, err, "Gagal memeriksa penempatan karyawan.")
 			return
@@ -155,7 +155,7 @@ func (h *handler) savePlacement(w http.ResponseWriter, r *http.Request) {
 		var historyID int64
 		var currentBase sql.NullInt64
 		err := tx.QueryRowContext(r.Context(), `SELECT id, work_base_id
-			FROM employee_work_histories WHERE employee_id = ? AND deleted_at IS NULL
+			FROM employee_work_histories WHERE employee_id = $1 AND deleted_at IS NULL
 			ORDER BY (end_date IS NULL) DESC, start_date DESC, id DESC LIMIT 1`,
 			change.EmployeeID).Scan(&historyID, &currentBase)
 		switch {
@@ -163,7 +163,7 @@ func (h *handler) savePlacement(w http.ResponseWriter, r *http.Request) {
 			if _, err := tx.ExecContext(r.Context(), `INSERT INTO employee_work_histories
 				(uuid, employee_id, work_base_id, start_date, tenure_start_date, change_reason,
 				 created_by, updated_by)
-				VALUES (UUID(), ?, ?, ?, ?, 'initial', ?, ?)`,
+				VALUES (gen_random_uuid()::text, $1, $2, $3, $4, 'initial', $5, $6)`,
 				change.EmployeeID, *change.WorkBaseID, today, today, actorID(r), actorID(r)); err != nil {
 				h.fail(w, err, "Gagal membuat penempatan karyawan.")
 				return
@@ -178,8 +178,8 @@ func (h *handler) savePlacement(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if _, err := tx.ExecContext(r.Context(), `UPDATE employee_work_histories
-				SET work_base_id = ?, updated_by = ?, updated_at = NOW()
-				WHERE id = ?`, *change.WorkBaseID, actorID(r), historyID); err != nil {
+				SET work_base_id = $1, updated_by = $2, updated_at = NOW()
+				WHERE id = $3`, *change.WorkBaseID, actorID(r), historyID); err != nil {
 				h.fail(w, err, "Gagal menyimpan penempatan karyawan.")
 				return
 			}

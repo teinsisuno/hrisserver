@@ -9,11 +9,11 @@ import (
 )
 
 const profileSelect = `SELECT gender, place_of_birth,
-		DATE_FORMAT(date_of_birth, '%Y-%m-%d'), religion, blood_type, marital_status,
+		to_char(date_of_birth, 'YYYY-MM-DD'), religion, blood_type, marital_status,
 		address, postal_code, phone, email, npwp, has_npwp, ptkp,
 		bpjs_ketenagakerjaan, bpjs_kesehatan, bank_name, bank_account_number,
 		bank_account_name, bank_cabang
-	FROM employee_profiles WHERE employee_id = ? AND deleted_at IS NULL`
+	FROM employee_profiles WHERE employee_id = $1 AND deleted_at IS NULL`
 
 func (h *handler) readProfileInput(ctx context.Context, employeeID int64) (profileInput, error) {
 	var in profileInput
