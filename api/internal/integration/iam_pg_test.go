@@ -77,7 +77,7 @@ func TestIAMOnPostgres(t *testing.T) {
 	matched := false
 	for _, item := range dataList(t, body) {
 		row := item.(map[string]any)
-		if row["email"] == "Budi.PG@contoh.id" {
+		if row["email"] == "budi.pg@contoh.id" {
 			matched = true
 		}
 	}

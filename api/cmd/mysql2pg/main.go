@@ -390,16 +390,22 @@ func resetSequences(ctx context.Context, q queryer, tables []string) error {
 
 	for _, tc := range targets {
 		table, col := tc[0], tc[1]
-		sqlText := fmt.Sprintf(`SELECT setval(pg_get_serial_sequence(%q, %q),
-			COALESCE((SELECT MAX(%s) FROM %s), 1),
-			(SELECT MAX(%s) IS NOT NULL FROM %s))`,
-			table, col, quotePG(col), quotePG(table), quotePG(col), quotePG(table))
 		var next int64
-		if err := q.QueryRowContext(ctx, sqlText).Scan(&next); err != nil {
+		if err := q.QueryRowContext(ctx, sequenceResetSQL(table, col), table, col).Scan(&next); err != nil {
 			return fmt.Errorf("setval %s.%s: %w", table, col, err)
 		}
 	}
 	return nil
+}
+
+// sequenceResetSQL menyetel sequence identity ke MAX(kolom). Nama tabel &
+// kolom untuk pg_get_serial_sequence dikirim sebagai parameter bind ($1, $2)
+// karena fungsi itu menerima teks, bukan identifier SQL.
+func sequenceResetSQL(table, col string) string {
+	return fmt.Sprintf(`SELECT setval(pg_get_serial_sequence($1, $2),
+		COALESCE((SELECT MAX(%s) FROM %s), 1),
+		(SELECT MAX(%s) IS NOT NULL FROM %s))`,
+		quotePG(col), quotePG(table), quotePG(col), quotePG(table))
 }
 
 func verifyAll(ctx context.Context, src, dst *sql.DB, tables []string) error {

@@ -499,8 +499,11 @@ func (h *handler) ensurePrimary(ctx context.Context, tx *sql.Tx, branchID int64)
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE work_bases SET is_primary = TRUE
-		WHERE branch_id = $1 AND is_active = TRUE AND deleted_at IS NULL
-		ORDER BY sort_order, name, id LIMIT 1`, branchID)
+		WHERE id = (
+			SELECT id FROM work_bases
+			WHERE branch_id = $1 AND is_active = TRUE AND deleted_at IS NULL
+			ORDER BY sort_order, name, id LIMIT 1
+		)`, branchID)
 	return err
 }
 

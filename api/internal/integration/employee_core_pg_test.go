@@ -9,7 +9,7 @@ import (
 
 // employeeFixture membuat work base, bagian, jabatan lewat API dan
 // mengembalikan id-idnya untuk uji karyawan.
-func employeeFixture(t *testing.T, env *testdb.Env, admin string) (workBaseID, deptID, posID any) {
+func employeeFixture(t *testing.T, env *testdb.Env, admin, suffix string) (workBaseID, deptID, posID any) {
 	t.Helper()
 	status, body := do(t, env, admin, "GET", "/api/v1/core/organization/work-bases", nil)
 	if status != 200 {
@@ -22,7 +22,7 @@ func employeeFixture(t *testing.T, env *testdb.Env, admin string) (workBaseID, d
 	workBaseID = list[0].(map[string]any)["id"]
 
 	status, body = do(t, env, admin, "POST", "/api/v1/core/organization/departments", map[string]any{
-		"code": "DIV-EMP", "name": "Divisi Karyawan",
+		"code": "DIV-EMP-" + suffix, "name": "Divisi Karyawan " + suffix,
 	})
 	if status != 201 {
 		t.Fatalf("buat bagian fixture status %d body %v", status, body)
@@ -30,7 +30,7 @@ func employeeFixture(t *testing.T, env *testdb.Env, admin string) (workBaseID, d
 	deptID = dataMap(t, body)["id"]
 
 	status, body = do(t, env, admin, "POST", "/api/v1/core/organization/positions", map[string]any{
-		"code": "POS-EMP", "name": "Posisi Karyawan", "department_id": deptID,
+		"code": "POS-EMP-" + suffix, "name": "Posisi Karyawan " + suffix, "department_id": deptID,
 	})
 	if status != 201 {
 		t.Fatalf("buat jabatan fixture status %d body %v", status, body)
@@ -41,7 +41,7 @@ func employeeFixture(t *testing.T, env *testdb.Env, admin string) (workBaseID, d
 
 func createEmployeeForTest(t *testing.T, env *testdb.Env, admin, code, nik, name string) any {
 	t.Helper()
-	workBaseID, deptID, posID := employeeFixture(t, env, admin)
+	workBaseID, deptID, posID := employeeFixture(t, env, admin, code)
 	status, body := do(t, env, admin, "POST", "/api/v1/core/employees", map[string]any{
 		"employee": map[string]any{
 			"employee_code": code, "nip": "NIP-" + code, "nik": nik, "name": name,
@@ -91,7 +91,7 @@ func TestEmployeeCoreOnPostgres(t *testing.T) {
 	}
 
 	// NIK ganda → 422 fields.nik, bukan 500
-	workBaseID, deptID, posID := employeeFixture(t, env, admin)
+	workBaseID, deptID, posID := employeeFixture(t, env, admin, "DUP")
 	status, body = do(t, env, admin, "POST", "/api/v1/core/employees", map[string]any{
 		"employee": map[string]any{"name": "Duplikat NIK", "nik": "3201010101010001"},
 		"placement": map[string]any{

@@ -454,8 +454,11 @@ func (h *handler) ensurePrimaryPoint(ctx context.Context, tx *sql.Tx, workBaseID
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE work_base_points SET is_primary = TRUE
-		WHERE work_base_id = $1 AND is_active = TRUE AND deleted_at IS NULL
-		ORDER BY name, id LIMIT 1`, workBaseID)
+		WHERE id = (
+			SELECT id FROM work_base_points
+			WHERE work_base_id = $1 AND is_active = TRUE AND deleted_at IS NULL
+			ORDER BY name, id LIMIT 1
+		)`, workBaseID)
 	return err
 }
 

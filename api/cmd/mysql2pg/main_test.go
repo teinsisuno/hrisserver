@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestConvertValueForTarget(t *testing.T) {
 	if got, err := convertValue("boolean", int64(1)); err != nil || got != true {
@@ -23,6 +26,19 @@ func TestConvertValueForTarget(t *testing.T) {
 	}
 	if got, err := convertValue("bigint", int64(42)); err != nil || got != int64(42) {
 		t.Fatalf("bigint, dapat %#v err %v", got, err)
+	}
+}
+
+func TestSequenceResetSQLUsesBindParameters(t *testing.T) {
+	got := sequenceResetSQL("users", "id")
+	if !strings.Contains(got, "pg_get_serial_sequence($1, $2)") {
+		t.Fatalf("nama tabel/kolom harus parameter bind, dapat: %s", got)
+	}
+	if strings.Contains(got, `pg_get_serial_sequence("`) {
+		t.Fatalf("tidak boleh ada identifier ter-quote di argumen pg_get_serial_sequence: %s", got)
+	}
+	if !strings.Contains(got, `"users"`) || !strings.Contains(got, `"id"`) {
+		t.Fatalf("MAX(...) harus memakai identifier ter-quote: %s", got)
 	}
 }
 

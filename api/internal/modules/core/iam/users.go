@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/hris-majalengka/api/internal/auth"
@@ -59,13 +60,13 @@ type userRow struct {
 	IsActive           bool
 	MustChangePassword bool
 	WorkBaseScopeAll   bool
-	LastLoginAt        sql.NullString
-	CreatedAt          sql.NullString
+	LastLoginAt        sql.NullTime
+	CreatedAt          sql.NullTime
 }
 
 const userColumns = `u.id, u.name, u.email, u.phone, u.employee_id, u.is_active,
 	u.must_change_password, u.work_base_scope_all,
-	to_char(u.last_login_at, 'YYYY-MM-DD HH24:MI'), to_char(u.created_at, 'YYYY-MM-DD HH24:MI')`
+	u.last_login_at, u.created_at`
 
 func scanUser(scanner interface{ Scan(...any) error }) (userRow, error) {
 	var u userRow
@@ -74,7 +75,7 @@ func scanUser(scanner interface{ Scan(...any) error }) (userRow, error) {
 	return u, err
 }
 
-func (u userRow) json(roles []roleRef, bases []workBaseRef) httpx.H {
+func (u userRow) json(loc *time.Location, roles []roleRef, bases []workBaseRef) httpx.H {
 	roleIDs := make([]int64, 0, len(roles))
 	for _, role := range roles {
 		roleIDs = append(roleIDs, role.ID)
@@ -98,10 +99,10 @@ func (u userRow) json(roles []roleRef, bases []workBaseRef) httpx.H {
 		employeeID = u.EmployeeID.Int64
 	}
 	if u.LastLoginAt.Valid {
-		lastLogin = u.LastLoginAt.String
+		lastLogin = u.LastLoginAt.Time.In(loc).Format("2006-01-02 15:04")
 	}
 	if u.CreatedAt.Valid {
-		createdAt = u.CreatedAt.String
+		createdAt = u.CreatedAt.Time.In(loc).Format("2006-01-02 15:04")
 	}
 
 	return httpx.H{
@@ -197,7 +198,7 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]httpx.H, 0, len(items))
 	for _, item := range items {
-		out = append(out, item.json(roles[item.ID], bases[item.ID]))
+		out = append(out, item.json(h.deps.Cfg.Location(), roles[item.ID], bases[item.ID]))
 	}
 	httpx.Page(w, out, page.meta(total))
 }
@@ -272,7 +273,7 @@ func (h *handler) detail(ctx context.Context, id int64) (httpx.H, error) {
 	if err != nil {
 		return nil, err
 	}
-	return user.json(roles[id], bases[id]), nil
+	return user.json(h.deps.Cfg.Location(), roles[id], bases[id]), nil
 }
 
 func (h *handler) getUser(w http.ResponseWriter, r *http.Request) {

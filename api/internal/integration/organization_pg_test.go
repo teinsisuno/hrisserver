@@ -75,7 +75,7 @@ func TestOrganizationOnPostgres(t *testing.T) {
 		t.Fatalf("buat jabatan status %d body %v", status, body)
 	}
 	status, body = do(t, env, admin, "POST", "/api/v1/core/organization/salary-grades", map[string]any{
-		"code": "G-PG", "name": "Grade PG",
+		"code": "G-PG", "name": "Grade PG", "min_salary": 0, "max_salary": 0,
 	})
 	if status != 201 {
 		t.Fatalf("buat golongan status %d body %v", status, body)
