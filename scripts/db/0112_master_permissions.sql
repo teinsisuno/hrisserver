@@ -1,39 +1,28 @@
 -- 0112 — Katalog izin untuk katalog referensi.
---
--- Resource `reference` belum ada di katalog 0050. Superadmin memakai wildcard,
--- tetapi baris matriksnya tetap diisi agar layar Role & Izin menampilkan centang
--- yang sebenarnya.
-
 INSERT INTO permissions (resource, engine, resource_group, label, mode, action_bit, sort_order)
 VALUES ('reference', 'core', 'Organisasi', 'Data Referensi', 'full', NULL, 16)
-ON DUPLICATE KEY UPDATE
-  engine = VALUES(engine),
-  resource_group = VALUES(resource_group),
-  label = VALUES(label),
-  mode = VALUES(mode),
-  action_bit = VALUES(action_bit),
-  sort_order = VALUES(sort_order);
+ON CONFLICT (resource) DO UPDATE SET
+  engine = EXCLUDED.engine,
+  resource_group = EXCLUDED.resource_group,
+  label = EXCLUDED.label,
+  mode = EXCLUDED.mode,
+  action_bit = EXCLUDED.action_bit,
+  sort_order = EXCLUDED.sort_order;
 
--- HR Manager: mengelola katalog referensi.
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
-SELECT r.id, 'reference', 1, 1, 1, 1
-FROM roles r
-WHERE r.code = 'hrmanager'
-ON DUPLICATE KEY UPDATE
-  can_view = 1, can_create = 1, can_update = 1, can_delete = 1;
+SELECT r.id, 'reference', TRUE, TRUE, TRUE, TRUE
+FROM roles r WHERE r.code = 'hrmanager'
+ON CONFLICT (role_id, resource) DO UPDATE SET
+  can_view = TRUE, can_create = TRUE, can_update = TRUE, can_delete = TRUE;
 
--- Management: hanya membaca.
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
-SELECT r.id, 'reference', 1, 0, 0, 0
-FROM roles r
-WHERE r.code = 'management'
-ON DUPLICATE KEY UPDATE
-  can_view = 1, can_create = 0, can_update = 0, can_delete = 0;
+SELECT r.id, 'reference', TRUE, FALSE, FALSE, FALSE
+FROM roles r WHERE r.code = 'management'
+ON CONFLICT (role_id, resource) DO UPDATE SET
+  can_view = TRUE, can_create = FALSE, can_update = FALSE, can_delete = FALSE;
 
--- Superadmin: baris eksplisit untuk tampilan matriks (wildcard tetap berlaku).
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
-SELECT r.id, 'reference', 1, 1, 1, 1
-FROM roles r
-WHERE r.code = 'superadmin'
-ON DUPLICATE KEY UPDATE
-  can_view = 1, can_create = 1, can_update = 1, can_delete = 1;
+SELECT r.id, 'reference', TRUE, TRUE, TRUE, TRUE
+FROM roles r WHERE r.code = 'superadmin'
+ON CONFLICT (role_id, resource) DO UPDATE SET
+  can_view = TRUE, can_create = TRUE, can_update = TRUE, can_delete = TRUE;
