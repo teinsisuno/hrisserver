@@ -109,3 +109,16 @@ func healthOK(baseURL string) bool {
 	defer resp.Body.Close()
 	return resp.StatusCode == http.StatusOK
 }
+
+// Check mengembalikan URL instance yang berjalan bila file lock ada dan
+// endpoint health-nya menjawab 200. Lock basi/rusak menghasilkan false.
+func Check(path string) (string, bool) {
+	lf, ok := readLock(path)
+	if !ok || lf.URL == "" {
+		return "", false
+	}
+	if !healthOK(lf.URL) {
+		return "", false
+	}
+	return lf.URL, true
+}

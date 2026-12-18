@@ -83,3 +83,27 @@ func writeLock(t *testing.T, path string, pid int, url string) {
 		t.Fatal(err)
 	}
 }
+
+func TestCheckReturnsRunningURL(t *testing.T) {
+	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/health" {
+			w.WriteHeader(200)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer health.Close()
+	path := filepath.Join(t.TempDir(), "client.lock")
+	if _, ok := Check(path); ok {
+		t.Fatal("tanpa lock Check harus false")
+	}
+	lock, err := Acquire(path, health.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Release()
+	url, ok := Check(path)
+	if !ok || url != health.URL {
+		t.Fatalf("Check = %q/%v, mau %q/true", url, ok, health.URL)
+	}
+}
