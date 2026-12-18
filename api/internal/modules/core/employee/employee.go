@@ -13,6 +13,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/hris-majalengka/api/internal/audit"
 	"github.com/hris-majalengka/api/internal/auth"
@@ -292,21 +294,23 @@ func (h *handler) activeReference(ctx context.Context, group, code string) (bool
 	var total int
 	err := h.deps.DB.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM reference_items
-		 WHERE group_code = ? AND code = ? AND is_active = 1 AND deleted_at IS NULL`,
+		 WHERE group_code = $1 AND code = $2 AND is_active = TRUE AND deleted_at IS NULL`,
 		group, code).Scan(&total)
 	return total > 0, err
 }
 
-// errDuplicate memetakan pelanggaran indeks unik MySQL ke field formulir.
+// errDuplicate memetakan pelanggaran indeks unik PostgreSQL ke field formulir.
 func duplicateField(err error) (string, bool) {
-	message := err.Error()
-	switch {
-	case strings.Contains(message, "employees_code_unique"):
-		return "employee_code", true
-	case strings.Contains(message, "employees_nip_unique"):
-		return "nip", true
-	case strings.Contains(message, "employees_nik_unique"):
-		return "nik", true
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		switch pgErr.ConstraintName {
+		case "employees_code_unique":
+			return "employee_code", true
+		case "employees_nip_unique":
+			return "nip", true
+		case "employees_nik_unique":
+			return "nik", true
+		}
 	}
 	return "", false
 }

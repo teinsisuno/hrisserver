@@ -65,7 +65,7 @@ const employeeRowSelect = `SELECT e.id, e.uuid, e.employee_code, e.nip, e.nik, e
 	LEFT JOIN positions p ON p.id = w.position_id
 	LEFT JOIN employee_contracts c ON c.id = (
 		SELECT c2.id FROM employee_contracts c2
-		WHERE c2.employee_id = e.id AND c2.deleted_at IS NULL AND c2.is_latest = 1
+		WHERE c2.employee_id = e.id AND c2.deleted_at IS NULL AND c2.is_latest = TRUE
 		ORDER BY c2.start_date DESC, c2.id DESC LIMIT 1)
 	LEFT JOIN users u ON u.id = e.updated_by`
 
@@ -209,32 +209,32 @@ func (h *handler) readListFilters(r *http.Request) (listFilters, map[string]stri
 	return f, fields
 }
 
-func (f listFilters) where() (string, []any) {
+func argMark(args *[]any, v any) string {
+	*args = append(*args, v)
+	return "$" + strconv.Itoa(len(*args))
+}
+
+func (f listFilters) where(args *[]any) string {
 	clauses := []string{"e.deleted_at IS NULL"}
-	args := []any{}
 	if f.search != "" {
-		clauses = append(clauses, "(e.name LIKE ? OR e.employee_code LIKE ? OR e.nip LIKE ? OR e.nik LIKE ?)")
-		pattern := likePattern(f.search)
-		args = append(args, pattern, pattern, pattern, pattern)
+		mark := argMark(args, likePattern(f.search))
+		clauses = append(clauses, "(e.name ILIKE "+mark+" OR e.employee_code ILIKE "+mark+" OR e.nip ILIKE "+mark+" OR e.nik ILIKE "+mark+")")
 	}
 	if f.department > 0 {
-		clauses = append(clauses, "w.department_id = ?")
-		args = append(args, f.department)
+		clauses = append(clauses, "w.department_id = "+argMark(args, f.department))
 	}
 	if f.position > 0 {
-		clauses = append(clauses, "w.position_id = ?")
-		args = append(args, f.position)
+		clauses = append(clauses, "w.position_id = "+argMark(args, f.position))
 	}
 	if f.status != "" {
-		clauses = append(clauses, "e.is_active = ?")
-		args = append(args, f.status == "1")
+		clauses = append(clauses, "e.is_active = "+argMark(args, f.status == "1"))
 	}
-	return strings.Join(clauses, " AND "), args
+	return strings.Join(clauses, " AND ")
 }
 
 func (f listFilters) rowSQL() string {
 	if f.hasBase {
-		return strings.Replace(employeeRowSelect, "%WORK_BASE_FILTER%", " AND w2.work_base_id = ?", 1)
+		return strings.Replace(employeeRowSelect, "%WORK_BASE_FILTER%", " AND w2.work_base_id = $1", 1)
 	}
 	return strings.Replace(employeeRowSelect, "%WORK_BASE_FILTER%", "", 1)
 }
@@ -245,7 +245,11 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		httpx.FieldError(w, fields)
 		return
 	}
-	where, args := filters.where()
+	args := []any{}
+	if filters.hasBase {
+		args = append(args, filters.workBaseID)
+	}
+	where := filters.where(&args)
 	page := readPagination(r)
 
 	sortKey := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("sort")))
@@ -273,29 +277,24 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN departments d ON d.id = w.department_id
 		LEFT JOIN positions p ON p.id = w.position_id
 		WHERE ` + where
-	countArgs := args
 	if filters.hasBase {
-		countQuery = strings.Replace(countQuery, "%WORK_BASE_FILTER%", " AND w2.work_base_id = ?", 1)
-		countArgs = append([]any{filters.workBaseID}, countArgs...)
+		countQuery = strings.Replace(countQuery, "%WORK_BASE_FILTER%", " AND w2.work_base_id = $1", 1)
 	} else {
 		countQuery = strings.Replace(countQuery, "%WORK_BASE_FILTER%", "", 1)
 	}
 
 	var total int
-	if err := h.deps.DB.QueryRowContext(r.Context(), countQuery, countArgs...).Scan(&total); err != nil {
+	if err := h.deps.DB.QueryRowContext(r.Context(), countQuery, args...).Scan(&total); err != nil {
 		h.fail(w, err, "Gagal menghitung karyawan.")
 		return
 	}
 
+	limit := argMark(&args, page.PerPage)
+	offset := argMark(&args, page.Offset)
 	query := filters.rowSQL() + ` WHERE ` + where +
-		` ORDER BY ` + sortColumn + ` ` + direction + `, e.id ASC LIMIT ? OFFSET ?`
-	queryArgs := append([]any{}, args...)
-	if filters.hasBase {
-		queryArgs = append([]any{filters.workBaseID}, queryArgs...)
-	}
-	queryArgs = append(queryArgs, page.PerPage, page.Offset)
+		` ORDER BY ` + sortColumn + ` ` + direction + `, e.id ASC LIMIT ` + limit + ` OFFSET ` + offset
 
-	rows, err := h.deps.DB.QueryContext(r.Context(), query, queryArgs...)
+	rows, err := h.deps.DB.QueryContext(r.Context(), query, args...)
 	if err != nil {
 		h.fail(w, err, "Gagal memuat karyawan.")
 		return
@@ -329,13 +328,17 @@ func (h *handler) stats(w http.ResponseWriter, r *http.Request) {
 	// Kartu ringkasan tidak mengikuti filter status: angkanya menjelaskan
 	// seluruh populasi yang cocok pencarian/filter bagian.
 	filters.status = ""
-	where, args := filters.where()
+	args := []any{}
+	if filters.hasBase {
+		args = append(args, filters.workBaseID)
+	}
+	where := filters.where(&args)
 
 	query := `SELECT COUNT(*),
-			COALESCE(SUM(e.is_active = 1), 0),
-			COALESCE(SUM(e.is_active = 0), 0),
-			COALESCE(SUM(w.employment_status = 'permanent'), 0),
-			COALESCE(SUM(w.employment_status = 'contract'), 0)
+			COUNT(*) FILTER (WHERE e.is_active),
+			COUNT(*) FILTER (WHERE NOT e.is_active),
+			COUNT(*) FILTER (WHERE w.employment_status = 'permanent'),
+			COUNT(*) FILTER (WHERE w.employment_status = 'contract')
 		FROM employees e
 		JOIN employee_work_histories w ON w.id = (
 			SELECT w2.id FROM employee_work_histories w2
@@ -343,8 +346,7 @@ func (h *handler) stats(w http.ResponseWriter, r *http.Request) {
 			ORDER BY (w2.end_date IS NULL) DESC, w2.start_date DESC, w2.id DESC LIMIT 1)
 		WHERE ` + where
 	if filters.hasBase {
-		query = strings.Replace(query, "%WORK_BASE_FILTER%", " AND w2.work_base_id = ?", 1)
-		args = append([]any{filters.workBaseID}, args...)
+		query = strings.Replace(query, "%WORK_BASE_FILTER%", " AND w2.work_base_id = $1", 1)
 	} else {
 		query = strings.Replace(query, "%WORK_BASE_FILTER%", "", 1)
 	}
@@ -371,15 +373,14 @@ func (h *handler) options(w http.ResponseWriter, r *http.Request) {
 	where := []string{"e.deleted_at IS NULL"}
 	args := []any{}
 	if hasBase {
-		query = strings.Replace(query, "%WORK_BASE_FILTER%", " AND w2.work_base_id = ?", 1)
+		query = strings.Replace(query, "%WORK_BASE_FILTER%", " AND w2.work_base_id = $1", 1)
 		args = append(args, workBaseID)
 	} else {
 		query = strings.Replace(query, "%WORK_BASE_FILTER%", "", 1)
 	}
 	if search != "" {
-		where = append(where, "(e.name LIKE ? OR e.employee_code LIKE ? OR e.nip LIKE ? OR e.nik LIKE ?)")
-		pattern := likePattern(search)
-		args = append(args, pattern, pattern, pattern, pattern)
+		mark := argMark(&args, likePattern(search))
+		where = append(where, "(e.name ILIKE "+mark+" OR e.employee_code ILIKE "+mark+" OR e.nip ILIKE "+mark+" OR e.nik ILIKE "+mark+")")
 	}
 	query += ` WHERE ` + strings.Join(where, " AND ") + ` ORDER BY e.name LIMIT 50`
 
@@ -411,7 +412,7 @@ func (h *handler) options(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) readEmployee(ctx context.Context, id int64) (*employeeRow, error) {
 	query := strings.Replace(employeeRowSelect, "%WORK_BASE_FILTER%", "", 1) +
-		` WHERE e.id = ? AND e.deleted_at IS NULL`
+		` WHERE e.id = $1 AND e.deleted_at IS NULL`
 	row, err := scanEmployeeRow(h.deps.DB.QueryRowContext(ctx, query, id))
 	if err != nil {
 		return nil, err
@@ -443,10 +444,10 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 
 	var families, documents, contracts, histories int
 	if err := h.deps.DB.QueryRowContext(r.Context(), `SELECT
-			(SELECT COUNT(*) FROM employee_families WHERE employee_id = ? AND deleted_at IS NULL),
-			(SELECT COUNT(*) FROM employee_documents WHERE employee_id = ? AND deleted_at IS NULL),
-			(SELECT COUNT(*) FROM employee_contracts WHERE employee_id = ? AND deleted_at IS NULL),
-			(SELECT COUNT(*) FROM employee_work_histories WHERE employee_id = ? AND deleted_at IS NULL)`,
+			(SELECT COUNT(*) FROM employee_families WHERE employee_id = $1 AND deleted_at IS NULL),
+			(SELECT COUNT(*) FROM employee_documents WHERE employee_id = $2 AND deleted_at IS NULL),
+			(SELECT COUNT(*) FROM employee_contracts WHERE employee_id = $3 AND deleted_at IS NULL),
+			(SELECT COUNT(*) FROM employee_work_histories WHERE employee_id = $4 AND deleted_at IS NULL)`,
 		id, id, id, id).Scan(&families, &documents, &contracts, &histories); err != nil {
 		h.fail(w, err, "Gagal menghitung data karyawan.")
 		return
@@ -485,7 +486,7 @@ func (h *handler) formOptions(w http.ResponseWriter, r *http.Request) {
 	departments := make([]httpx.H, 0, 16)
 	rows, err := h.deps.DB.QueryContext(r.Context(),
 		`SELECT id, code, name FROM departments
-		 WHERE deleted_at IS NULL AND is_active = 1 ORDER BY path, sort_order, name`)
+		 WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY path, sort_order, name`)
 	if err != nil {
 		h.fail(w, err, "Gagal memuat bagian.")
 		return
@@ -505,7 +506,7 @@ func (h *handler) formOptions(w http.ResponseWriter, r *http.Request) {
 	positions := make([]httpx.H, 0, 32)
 	posRows, err := h.deps.DB.QueryContext(r.Context(),
 		`SELECT id, department_id, code, name FROM positions
-		 WHERE deleted_at IS NULL AND is_active = 1 ORDER BY department_id, sort_order, name`)
+		 WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY department_id, sort_order, name`)
 	if err != nil {
 		h.fail(w, err, "Gagal memuat jabatan.")
 		return
@@ -529,7 +530,7 @@ func (h *handler) formOptions(w http.ResponseWriter, r *http.Request) {
 		items := make([]httpx.H, 0, 8)
 		refRows, err := h.deps.DB.QueryContext(r.Context(),
 			`SELECT code, label, color FROM reference_items
-			 WHERE group_code = ? AND is_active = 1 AND deleted_at IS NULL
+			 WHERE group_code = $1 AND is_active = TRUE AND deleted_at IS NULL
 			 ORDER BY sort_order, label`, group)
 		if err != nil {
 			h.fail(w, err, "Gagal memuat referensi.")

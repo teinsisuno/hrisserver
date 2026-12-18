@@ -611,7 +611,11 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 		httpx.FieldError(w, fields)
 		return
 	}
-	where, args := filters.where()
+	args := []any{}
+	if filters.hasBase {
+		args = append(args, filters.workBaseID)
+	}
+	where := filters.where(&args)
 
 	query := `SELECT e.employee_code, COALESCE(e.nip,''), COALESCE(e.nik,''), e.name,
 			COALESCE(p.gender,''), COALESCE(p.place_of_birth,''),
@@ -636,8 +640,7 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN employee_profiles p ON p.employee_id = e.id AND p.deleted_at IS NULL
 		WHERE ` + where + ` ORDER BY e.name, e.id LIMIT 5000`
 	if filters.hasBase {
-		query = strings.Replace(query, "%WORK_BASE_FILTER%", " AND w2.work_base_id = ?", 1)
-		args = append([]any{filters.workBaseID}, args...)
+		query = strings.Replace(query, "%WORK_BASE_FILTER%", " AND w2.work_base_id = $1", 1)
 	} else {
 		query = strings.Replace(query, "%WORK_BASE_FILTER%", "", 1)
 	}

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestContractStatusFollowsDates(t *testing.T) {
@@ -79,18 +81,22 @@ func TestSafeFileName(t *testing.T) {
 
 func TestDuplicateField(t *testing.T) {
 	cases := map[string]string{
-		"Error 1062: Duplicate entry for key 'employees.employees_code_unique'": "employee_code",
-		"Error 1062: Duplicate entry for key 'employees.employees_nip_unique'":  "nip",
-		"Error 1062: Duplicate entry for key 'employees.employees_nik_unique'":  "nik",
+		"employees_code_unique": "employee_code",
+		"employees_nip_unique":  "nip",
+		"employees_nik_unique":  "nik",
 	}
-	for message, want := range cases {
-		field, ok := duplicateField(errors.New(message))
+	for constraint, want := range cases {
+		err := &pgconn.PgError{Code: "23505", ConstraintName: constraint}
+		field, ok := duplicateField(err)
 		if !ok || field != want {
-			t.Errorf("%q: dapat %q/%v, ingin %q", message, field, ok, want)
+			t.Errorf("%s: dapat %q/%v, ingin %q", constraint, field, ok, want)
 		}
 	}
 	if _, ok := duplicateField(errors.New("lainnya")); ok {
 		t.Error("error lain tidak boleh dianggap duplikat")
+	}
+	if _, ok := duplicateField(&pgconn.PgError{Code: "23505", ConstraintName: "lain"}); ok {
+		t.Error("constraint lain tidak boleh dianggap duplikat karyawan")
 	}
 }
 

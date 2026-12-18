@@ -206,10 +206,10 @@ func (h *handler) validateEmployee(ctx context.Context, body *employeeBody, exis
 	if len(fields) == 0 {
 		if in.Code != "" {
 			var used int
-			query := `SELECT COUNT(*) FROM employees WHERE employee_code = ?`
+			query := `SELECT COUNT(*) FROM employees WHERE employee_code = $1`
 			args := []any{in.Code}
 			if existing != nil {
-				query += ` AND id <> ?`
+				query += ` AND id <> $2`
 				args = append(args, existing.ID)
 			}
 			if err := h.deps.DB.QueryRowContext(ctx, query, args...).Scan(&used); err != nil {
@@ -225,10 +225,10 @@ func (h *handler) validateEmployee(ctx context.Context, body *employeeBody, exis
 			}
 			var used int
 			column := field
-			query := `SELECT COUNT(*) FROM employees WHERE ` + column + ` = ?`
+			query := `SELECT COUNT(*) FROM employees WHERE ` + column + ` = $1`
 			args := []any{*value}
 			if existing != nil {
-				query += ` AND id <> ?`
+				query += ` AND id <> $2`
 				args = append(args, existing.ID)
 			}
 			if err := h.deps.DB.QueryRowContext(ctx, query, args...).Scan(&used); err != nil {
@@ -416,7 +416,7 @@ func (h *handler) validatePlacement(ctx context.Context, body *placementBody) (p
 	} else {
 		var active int
 		if err := h.deps.DB.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM departments WHERE id = ? AND is_active = 1 AND deleted_at IS NULL`,
+			`SELECT COUNT(*) FROM departments WHERE id = $1 AND is_active = TRUE AND deleted_at IS NULL`,
 			*body.DepartmentID).Scan(&active); err != nil {
 			return in, nil, err
 		}
@@ -432,7 +432,7 @@ func (h *handler) validatePlacement(ctx context.Context, body *placementBody) (p
 		var count int
 		if err := h.deps.DB.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM positions
-			 WHERE id = ? AND department_id = ? AND is_active = 1 AND deleted_at IS NULL`,
+			 WHERE id = $1 AND department_id = $2 AND is_active = TRUE AND deleted_at IS NULL`,
 			*body.PositionID, in.DepartmentID).Scan(&count); err != nil {
 			return in, nil, err
 		}
@@ -445,7 +445,7 @@ func (h *handler) validatePlacement(ctx context.Context, body *placementBody) (p
 	if body.SalaryGradeID != nil && *body.SalaryGradeID > 0 {
 		var count int
 		if err := h.deps.DB.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM salary_grades WHERE id = ? AND deleted_at IS NULL`,
+			`SELECT COUNT(*) FROM salary_grades WHERE id = $1 AND deleted_at IS NULL`,
 			*body.SalaryGradeID).Scan(&count); err != nil {
 			return in, nil, err
 		}
@@ -634,7 +634,7 @@ func nextEmployeeCode(tx *sql.Tx, now time.Time) (string, error) {
 	prefix := "EMP" + now.Format("06")
 	var last string
 	err := tx.QueryRow(`SELECT employee_code FROM employees
-		WHERE employee_code LIKE ? ORDER BY employee_code DESC LIMIT 1 FOR UPDATE`,
+		WHERE employee_code LIKE $1 ORDER BY employee_code DESC LIMIT 1 FOR UPDATE`,
 		prefix+"%").Scan(&last)
 	if errors.Is(err, sql.ErrNoRows) {
 		return prefix + "0001", nil
@@ -730,10 +730,11 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		employeeIn.Code = code
 	}
 
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO employees
+	var id int64
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO employees
 		(uuid, employee_code, nip, nik, name, is_active, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, 1, ?, ?)`,
-		employeeIn.Code, employeeIn.NIP, employeeIn.NIK, employeeIn.Name, actorID(r), actorID(r))
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, TRUE, $5, $6) RETURNING id`,
+		employeeIn.Code, employeeIn.NIP, employeeIn.NIK, employeeIn.Name, actorID(r), actorID(r)).Scan(&id)
 	if err != nil {
 		if field, ok := duplicateField(err); ok {
 			httpx.FieldError(w, map[string]string{field: "Nilai sudah dipakai karyawan lain."})
@@ -742,7 +743,6 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err, "Gagal menyimpan karyawan.")
 		return
 	}
-	id, _ := result.LastInsertId()
 
 	if err := insertProfile(r.Context(), tx, id, profileIn, actorID(r)); err != nil {
 		h.fail(w, err, "Gagal menyimpan profil karyawan.")
@@ -779,7 +779,7 @@ func insertProfile(ctx context.Context, tx *sql.Tx, employeeID int64, in profile
 		 marital_status, address, postal_code, phone, email, npwp, has_npwp, ptkp,
 		 bpjs_ketenagakerjaan, bpjs_kesehatan, bank_name, bank_account_number,
 		 bank_account_name, bank_cabang, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
 		employeeID, in.Gender, in.PlaceOfBirth, in.DateOfBirth, in.Religion, in.BloodType,
 		in.MaritalStatus, in.Address, in.PostalCode, in.Phone, in.Email, in.NPWP, in.HasNPWP,
 		in.PTKP, in.BPJSKetenagakerjaan, in.BPJSKesehatan, in.BankName, in.BankAccountNumber,
@@ -798,7 +798,7 @@ func insertPlacement(ctx context.Context, tx *sql.Tx, employeeID int64, in place
 		(uuid, employee_id, work_base_id, department_id, position_id, salary_grade_id,
 		 employment_status, contract_type, payroll_cycle, start_date, tenure_start_date,
 		 change_reason, notes, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
 		employeeID, in.WorkBaseID, in.DepartmentID, in.PositionID, in.SalaryGradeID,
 		in.EmploymentStatus, in.ContractType, in.PayrollCycle, in.StartDate, tenure,
 		in.ChangeReason, in.Notes, actor, actor)
@@ -806,17 +806,18 @@ func insertPlacement(ctx context.Context, tx *sql.Tx, employeeID int64, in place
 }
 
 func insertFamily(ctx context.Context, tx *sql.Tx, employeeID int64, in familyInput, actor int64) (int64, error) {
-	result, err := tx.ExecContext(ctx, `INSERT INTO employee_families
+	var id int64
+	err := tx.QueryRowContext(ctx, `INSERT INTO employee_families
 		(uuid, employee_id, relation, name, gender, nik, date_of_birth, education,
 		 occupation, is_dependent, is_emergency_contact, emergency_phone, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
 		employeeID, in.Relation, in.Name, in.Gender, in.NIK, in.DateOfBirth,
 		in.Education, in.Occupation, in.IsDependent, in.IsEmergencyContact, in.EmergencyPhone,
-		actor, actor)
+		actor, actor).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
-	return result.LastInsertId()
+	return id, nil
 }
 
 func (h *handler) respondCreated(w http.ResponseWriter, r *http.Request, id int64) {
@@ -882,8 +883,8 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(r.Context(), `UPDATE employees SET
-		nip = ?, nik = ?, name = ?, updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND deleted_at IS NULL`,
+		nip = $1, nik = $2, name = $3, updated_by = $4, updated_at = NOW()
+		WHERE id = $5 AND deleted_at IS NULL`,
 		employeeIn.NIP, employeeIn.NIK, employeeIn.Name, actorID(r), id); err != nil {
 		if field, ok := duplicateField(err); ok {
 			httpx.FieldError(w, map[string]string{field: "Nilai sudah dipakai karyawan lain."})
@@ -910,11 +911,11 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 
 func updateProfile(ctx context.Context, tx *sql.Tx, employeeID int64, in profileInput) error {
 	_, err := tx.ExecContext(ctx, `UPDATE employee_profiles SET
-		gender = ?, place_of_birth = ?, date_of_birth = ?, religion = ?, blood_type = ?,
-		marital_status = ?, address = ?, postal_code = ?, phone = ?, email = ?, npwp = ?,
-		has_npwp = ?, ptkp = ?, bpjs_ketenagakerjaan = ?, bpjs_kesehatan = ?, bank_name = ?,
-		bank_account_number = ?, bank_account_name = ?, bank_cabang = ?, updated_at = NOW()
-		WHERE employee_id = ? AND deleted_at IS NULL`,
+		gender = $1, place_of_birth = $2, date_of_birth = $3, religion = $4, blood_type = $5,
+		marital_status = $6, address = $7, postal_code = $8, phone = $9, email = $10, npwp = $11,
+		has_npwp = $12, ptkp = $13, bpjs_ketenagakerjaan = $14, bpjs_kesehatan = $15, bank_name = $16,
+		bank_account_number = $17, bank_account_name = $18, bank_cabang = $19, updated_at = NOW()
+		WHERE employee_id = $20 AND deleted_at IS NULL`,
 		in.Gender, in.PlaceOfBirth, in.DateOfBirth, in.Religion, in.BloodType,
 		in.MaritalStatus, in.Address, in.PostalCode, in.Phone, in.Email, in.NPWP,
 		in.HasNPWP, in.PTKP, in.BPJSKetenagakerjaan, in.BPJSKesehatan, in.BankName,
@@ -955,7 +956,7 @@ func (h *handler) toggleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE employees SET is_active = ?, updated_by = ?, updated_at = NOW() WHERE id = ?`,
+		`UPDATE employees SET is_active = $1, updated_by = $2, updated_at = NOW() WHERE id = $3`,
 		*body.IsActive, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal mengubah status karyawan.")
 		return
@@ -990,9 +991,9 @@ func (h *handler) remove(w http.ResponseWriter, r *http.Request) {
 
 	var contracts, payments, terminations int
 	if err := h.deps.DB.QueryRowContext(r.Context(), `SELECT
-			(SELECT COUNT(*) FROM employee_contracts WHERE employee_id = ? AND deleted_at IS NULL),
-			(SELECT COUNT(*) FROM pay_records WHERE employee_id = ? AND deleted_at IS NULL),
-			(SELECT COUNT(*) FROM employee_terminations WHERE employee_id = ? AND deleted_at IS NULL)`,
+			(SELECT COUNT(*) FROM employee_contracts WHERE employee_id = $1 AND deleted_at IS NULL),
+			(SELECT COUNT(*) FROM pay_records WHERE employee_id = $2 AND deleted_at IS NULL),
+			(SELECT COUNT(*) FROM employee_terminations WHERE employee_id = $3 AND deleted_at IS NULL)`,
 		id, id, id).Scan(&contracts, &payments, &terminations); err != nil {
 		h.fail(w, err, "Gagal memeriksa pemakaian karyawan.")
 		return
@@ -1011,13 +1012,13 @@ func (h *handler) remove(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback() }()
 	now := "NOW()"
 	if _, err := tx.ExecContext(r.Context(), `UPDATE employees SET deleted_at = `+now+
-		`, is_active = 0, updated_by = ?, updated_at = NOW() WHERE id = ?`, actorID(r), id); err != nil {
+		`, is_active = FALSE, updated_by = $1, updated_at = NOW() WHERE id = $2`, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal mengarsipkan karyawan.")
 		return
 	}
 	for _, table := range []string{"employee_profiles", "employee_families", "employee_documents"} {
 		if _, err := tx.ExecContext(r.Context(),
-			`UPDATE `+table+` SET deleted_at = NOW() WHERE employee_id = ? AND deleted_at IS NULL`, id); err != nil {
+			`UPDATE `+table+` SET deleted_at = NOW() WHERE employee_id = $1 AND deleted_at IS NULL`, id); err != nil {
 			h.fail(w, err, "Gagal mengarsipkan data turunan karyawan.")
 			return
 		}
