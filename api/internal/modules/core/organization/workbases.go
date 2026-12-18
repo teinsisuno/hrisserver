@@ -71,7 +71,7 @@ const workBaseSelect = `SELECT w.id, w.uuid, w.branch_id, w.code, w.name, w.type
 		(SELECT COUNT(DISTINCT h.employee_id) FROM employee_work_histories h
 		 JOIN employees e ON e.id = h.employee_id
 		 WHERE h.work_base_id = w.id AND h.end_date IS NULL
-		   AND e.deleted_at IS NULL AND e.is_active = 1) AS employee_count
+		   AND e.deleted_at IS NULL AND e.is_active = TRUE) AS employee_count
 	FROM work_bases w
 	LEFT JOIN users u ON u.id = w.updated_by`
 
@@ -86,7 +86,7 @@ func (h *handler) branchInfo(ctx context.Context) (int64, string, error) {
 
 func (h *handler) readWorkBase(ctx context.Context, id int64) (*workBaseRow, error) {
 	row := &workBaseRow{}
-	err := h.deps.DB.QueryRowContext(ctx, workBaseSelect+` WHERE w.id = ? AND w.deleted_at IS NULL`, id).
+	err := h.deps.DB.QueryRowContext(ctx, workBaseSelect+` WHERE w.id = $1 AND w.deleted_at IS NULL`, id).
 		Scan(&row.ID, &row.UUID, &row.BranchID, &row.Code, &row.Name, &row.Type, &row.Address,
 			&row.Timezone, &row.IsPrimary, &row.IsActive, &row.SortOrder, &row.CreatedAt,
 			&row.UpdatedAt, &row.UpdatedBy, &row.UpdatedByName, &row.PointCount, &row.EmployeeCount)
@@ -137,9 +137,8 @@ func (h *handler) listWorkBases(w http.ResponseWriter, r *http.Request) {
 	where := `w.deleted_at IS NULL` + status
 	args := []any{}
 	if search != "" {
-		where += ` AND (w.code LIKE ? OR w.name LIKE ?)`
-		pattern := likePattern(search)
-		args = append(args, pattern, pattern)
+		mark := nextMark(&args, likePattern(search))
+		where += ` AND (w.code ILIKE ` + mark + ` OR w.name ILIKE ` + mark + `)`
 	}
 
 	var total int
@@ -149,9 +148,11 @@ func (h *handler) listWorkBases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	limit := nextMark(&args, page.PerPage)
+	offset := nextMark(&args, page.Offset)
 	rows, err := h.deps.DB.QueryContext(r.Context(), workBaseSelect+` WHERE `+where+
-		` ORDER BY w.is_primary DESC, w.sort_order, w.name, w.id LIMIT ? OFFSET ?`,
-		append(args, page.PerPage, page.Offset)...)
+		` ORDER BY w.is_primary DESC, w.sort_order, w.name, w.id LIMIT `+limit+` OFFSET `+offset,
+		args...)
 	if err != nil {
 		h.fail(w, err, "Gagal memuat work base.")
 		return
@@ -298,11 +299,10 @@ func (h *handler) validateWorkBase(ctx context.Context, raw workBasePayload, exi
 	if in.Code != "" && len(fields) == 0 {
 		var used int
 		query := `SELECT COUNT(*) FROM work_bases
-			WHERE branch_id = ? AND code = ? AND deleted_at IS NULL`
+			WHERE branch_id = $1 AND code = $2 AND deleted_at IS NULL`
 		args := []any{branchID, in.Code}
 		if existing != nil {
-			query += ` AND id <> ?`
-			args = append(args, existing.ID)
+			query += ` AND id <> ` + nextMark(&args, existing.ID)
 		}
 		if err := h.deps.DB.QueryRowContext(ctx, query, args...).Scan(&used); err != nil {
 			return in, nil, err
@@ -347,7 +347,7 @@ func (h *handler) createWorkBase(w http.ResponseWriter, r *http.Request) {
 
 	var active int
 	if err := tx.QueryRowContext(r.Context(),
-		`SELECT COUNT(*) FROM work_bases WHERE branch_id = ? AND is_active = 1 AND deleted_at IS NULL`,
+		`SELECT COUNT(*) FROM work_bases WHERE branch_id = $1 AND is_active = TRUE AND deleted_at IS NULL`,
 		branchID).Scan(&active); err != nil {
 		h.fail(w, err, "Gagal memeriksa work base aktif.")
 		return
@@ -357,22 +357,22 @@ func (h *handler) createWorkBase(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.IsPrimary {
 		if _, err := tx.ExecContext(r.Context(),
-			`UPDATE work_bases SET is_primary = 0 WHERE branch_id = ? AND is_primary = 1`, branchID); err != nil {
+			`UPDATE work_bases SET is_primary = FALSE WHERE branch_id = $1 AND is_primary = TRUE`, branchID); err != nil {
 			h.fail(w, err, "Gagal mengatur work base utama.")
 			return
 		}
 	}
 
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO work_bases
+	var id int64
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO work_bases
 		(uuid, branch_id, code, name, type, address, timezone, is_primary, is_active, sort_order, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
 		branchID, in.Code, in.Name, in.Type, in.Address, in.Timezone, in.IsPrimary, in.IsActive,
-		in.SortOrder, actorID(r), actorID(r))
+		in.SortOrder, actorID(r), actorID(r)).Scan(&id)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan work base.")
 		return
 	}
-	id, _ := result.LastInsertId()
 	if err := h.record(r, tx, "create", "work_base", id, nil, in); err != nil {
 		h.fail(w, err, "Gagal mencatat audit work base.")
 		return
@@ -429,7 +429,7 @@ func (h *handler) updateWorkBase(w http.ResponseWriter, r *http.Request) {
 		var others int
 		if err := h.deps.DB.QueryRowContext(r.Context(),
 			`SELECT COUNT(*) FROM work_bases
-			 WHERE branch_id = ? AND is_active = 1 AND deleted_at IS NULL AND id <> ?`,
+			 WHERE branch_id = $1 AND is_active = TRUE AND deleted_at IS NULL AND id <> $2`,
 			branchID, id).Scan(&others); err != nil {
 			h.fail(w, err, "Gagal memeriksa work base aktif.")
 			return
@@ -450,7 +450,7 @@ func (h *handler) updateWorkBase(w http.ResponseWriter, r *http.Request) {
 
 	if in.IsPrimary {
 		if _, err := tx.ExecContext(r.Context(),
-			`UPDATE work_bases SET is_primary = 0 WHERE branch_id = ? AND id <> ? AND is_primary = 1`,
+			`UPDATE work_bases SET is_primary = FALSE WHERE branch_id = $1 AND id <> $2 AND is_primary = TRUE`,
 			branchID, id); err != nil {
 			h.fail(w, err, "Gagal mengatur work base utama.")
 			return
@@ -458,9 +458,9 @@ func (h *handler) updateWorkBase(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := tx.ExecContext(r.Context(), `UPDATE work_bases SET
-		name = ?, type = ?, address = ?, timezone = ?, is_primary = ?, is_active = ?,
-		sort_order = ?, updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND deleted_at IS NULL`,
+		name = $1, type = $2, address = $3, timezone = $4, is_primary = $5, is_active = $6,
+		sort_order = $7, updated_by = $8, updated_at = NOW()
+		WHERE id = $9 AND deleted_at IS NULL`,
 		in.Name, in.Type, in.Address, in.Timezone, in.IsPrimary, in.IsActive,
 		in.SortOrder, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menyimpan work base.")
@@ -491,15 +491,15 @@ func (h *handler) ensurePrimary(ctx context.Context, tx *sql.Tx, branchID int64)
 	var primary int
 	if err := tx.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM work_bases
-		 WHERE branch_id = ? AND is_primary = 1 AND is_active = 1 AND deleted_at IS NULL`,
+		 WHERE branch_id = $1 AND is_primary = TRUE AND is_active = TRUE AND deleted_at IS NULL`,
 		branchID).Scan(&primary); err != nil {
 		return err
 	}
 	if primary > 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE work_bases SET is_primary = 1
-		WHERE branch_id = ? AND is_active = 1 AND deleted_at IS NULL
+	_, err := tx.ExecContext(ctx, `UPDATE work_bases SET is_primary = TRUE
+		WHERE branch_id = $1 AND is_active = TRUE AND deleted_at IS NULL
 		ORDER BY sort_order, name, id LIMIT 1`, branchID)
 	return err
 }
@@ -522,7 +522,7 @@ func (h *handler) deleteWorkBase(w http.ResponseWriter, r *http.Request) {
 
 	var histories, usersAssigned int
 	if err := h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT COUNT(*) FROM employee_work_histories WHERE work_base_id = ?`, id).Scan(&histories); err != nil {
+		`SELECT COUNT(*) FROM employee_work_histories WHERE work_base_id = $1`, id).Scan(&histories); err != nil {
 		h.fail(w, err, "Gagal memeriksa pemakaian work base.")
 		return
 	}
@@ -532,7 +532,7 @@ func (h *handler) deleteWorkBase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT COUNT(*) FROM user_work_bases WHERE work_base_id = ?`, id).Scan(&usersAssigned); err != nil {
+		`SELECT COUNT(*) FROM user_work_bases WHERE work_base_id = $1`, id).Scan(&usersAssigned); err != nil {
 		h.fail(w, err, "Gagal memeriksa pemakaian work base.")
 		return
 	}
@@ -561,14 +561,14 @@ func (h *handler) deleteWorkBase(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE work_base_points SET deleted_at = NOW(), is_active = 0
-		 WHERE work_base_id = ? AND deleted_at IS NULL`, id); err != nil {
+		`UPDATE work_base_points SET deleted_at = NOW(), is_active = FALSE
+		 WHERE work_base_id = $1 AND deleted_at IS NULL`, id); err != nil {
 		h.fail(w, err, "Gagal menghapus titik absen work base.")
 		return
 	}
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE work_bases SET deleted_at = NOW(), is_active = 0, is_primary = 0,
-		 updated_by = ?, updated_at = NOW() WHERE id = ?`, actorID(r), id); err != nil {
+		`UPDATE work_bases SET deleted_at = NOW(), is_active = FALSE, is_primary = FALSE,
+		 updated_by = $1, updated_at = NOW() WHERE id = $2`, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menghapus work base.")
 		return
 	}
@@ -591,7 +591,7 @@ func (h *handler) checkLastActive(ctx context.Context, branchID, excludeID int64
 	var active int
 	if err := h.deps.DB.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM work_bases
-		 WHERE branch_id = ? AND is_active = 1 AND deleted_at IS NULL AND id <> ?`,
+		 WHERE branch_id = $1 AND is_active = TRUE AND deleted_at IS NULL AND id <> $2`,
 		branchID, excludeID).Scan(&active); err != nil {
 		return err
 	}
@@ -600,6 +600,3 @@ func (h *handler) checkLastActive(ctx context.Context, branchID, excludeID int64
 	}
 	return nil
 }
-
-
-

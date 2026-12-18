@@ -150,14 +150,20 @@ func likePattern(value string) string {
 	return "%" + value + "%"
 }
 
+// nextMark menambah argumen ke args dan mengembalikan placeholder PostgreSQL-nya.
+func nextMark(args *[]any, v any) string {
+	*args = append(*args, v)
+	return "$" + strconv.Itoa(len(*args))
+}
+
 func statusClause(alias, raw string) (string, bool) {
 	switch strings.TrimSpace(strings.ToLower(raw)) {
 	case "":
 		return "", true
 	case "active":
-		return " AND " + alias + ".is_active = 1", true
+		return " AND " + alias + ".is_active = TRUE", true
 	case "inactive":
-		return " AND " + alias + ".is_active = 0", true
+		return " AND " + alias + ".is_active = FALSE", true
 	default:
 		return "", false
 	}

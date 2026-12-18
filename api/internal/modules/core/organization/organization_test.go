@@ -43,11 +43,11 @@ func TestDepartmentAndPositionCodePattern(t *testing.T) {
 
 func TestStatusClauseUsesAlias(t *testing.T) {
 	got, ok := statusClause("w", "active")
-	if !ok || got != " AND w.is_active = 1" {
+	if !ok || got != " AND w.is_active = TRUE" {
 		t.Fatalf("status aktif salah: %q", got)
 	}
 	got, ok = statusClause("d", " INACTIVE ")
-	if !ok || got != " AND d.is_active = 0" {
+	if !ok || got != " AND d.is_active = FALSE" {
 		t.Fatalf("status nonaktif salah: %q", got)
 	}
 	if _, ok := statusClause("w", "semua"); ok {

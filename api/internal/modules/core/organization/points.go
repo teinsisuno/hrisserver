@@ -74,14 +74,14 @@ const pointSelect = `SELECT p.id, p.uuid, p.work_base_id, p.name, p.latitude, p.
 func (h *handler) workBaseExists(ctx context.Context, id int64) (bool, error) {
 	var count int
 	err := h.deps.DB.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM work_bases WHERE id = ? AND deleted_at IS NULL`, id).Scan(&count)
+		`SELECT COUNT(*) FROM work_bases WHERE id = $1 AND deleted_at IS NULL`, id).Scan(&count)
 	return count > 0, err
 }
 
 func (h *handler) readPoint(ctx context.Context, workBaseID, id int64) (*pointRow, error) {
 	row := &pointRow{}
 	err := h.deps.DB.QueryRowContext(ctx, pointSelect+
-		` WHERE p.id = ? AND p.work_base_id = ? AND p.deleted_at IS NULL`, id, workBaseID).
+		` WHERE p.id = $1 AND p.work_base_id = $2 AND p.deleted_at IS NULL`, id, workBaseID).
 		Scan(&row.ID, &row.UUID, &row.WorkBaseID, &row.Name, &row.Latitude, &row.Longitude,
 			&row.RadiusMeters, &row.IsPrimary, &row.IsActive, &row.CreatedAt, &row.UpdatedAt,
 			&row.UpdatedBy, &row.UpdatedByName)
@@ -139,7 +139,7 @@ func (h *handler) listPoints(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	where := `p.work_base_id = ? AND p.deleted_at IS NULL`
+	where := `p.work_base_id = $1 AND p.deleted_at IS NULL`
 	args := []any{workBaseID}
 	status, ok := statusClause("p", r.URL.Query().Get("status"))
 	if !ok {
@@ -153,8 +153,8 @@ func (h *handler) listPoints(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if search != "" {
-		where += ` AND p.name LIKE ?`
-		args = append(args, likePattern(search))
+		mark := nextMark(&args, likePattern(search))
+		where += ` AND p.name ILIKE ` + mark
 	}
 
 	rows, err := h.deps.DB.QueryContext(r.Context(), pointSelect+` WHERE `+where+
@@ -259,11 +259,10 @@ func (h *handler) validatePoint(ctx context.Context, raw pointPayload, existing 
 	if in.Name != "" && len(fields) == 0 {
 		var used int
 		query := `SELECT COUNT(*) FROM work_base_points
-			WHERE work_base_id = ? AND name = ? AND deleted_at IS NULL`
+			WHERE work_base_id = $1 AND name = $2 AND deleted_at IS NULL`
 		args := []any{workBaseID, in.Name}
 		if existing != nil {
-			query += ` AND id <> ?`
-			args = append(args, existing.ID)
+			query += ` AND id <> ` + nextMark(&args, existing.ID)
 		}
 		if err := h.deps.DB.QueryRowContext(ctx, query, args...).Scan(&used); err != nil {
 			return in, nil, err
@@ -319,7 +318,7 @@ func (h *handler) createPoint(w http.ResponseWriter, r *http.Request) {
 	var active int
 	if err := tx.QueryRowContext(r.Context(),
 		`SELECT COUNT(*) FROM work_base_points
-		 WHERE work_base_id = ? AND is_active = 1 AND deleted_at IS NULL`, workBaseID).Scan(&active); err != nil {
+		 WHERE work_base_id = $1 AND is_active = TRUE AND deleted_at IS NULL`, workBaseID).Scan(&active); err != nil {
 		h.fail(w, err, "Gagal memeriksa titik absen aktif.")
 		return
 	}
@@ -328,23 +327,23 @@ func (h *handler) createPoint(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.IsPrimary {
 		if _, err := tx.ExecContext(r.Context(),
-			`UPDATE work_base_points SET is_primary = 0 WHERE work_base_id = ? AND is_primary = 1`,
+			`UPDATE work_base_points SET is_primary = FALSE WHERE work_base_id = $1 AND is_primary = TRUE`,
 			workBaseID); err != nil {
 			h.fail(w, err, "Gagal mengatur titik utama.")
 			return
 		}
 	}
 
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO work_base_points
+	var id int64
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO work_base_points
 		(uuid, work_base_id, name, latitude, longitude, radius_meters, is_primary, is_active, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
 		workBaseID, in.Name, in.Latitude, in.Longitude, in.RadiusMeters, in.IsPrimary,
-		in.IsActive, actorID(r), actorID(r))
+		in.IsActive, actorID(r), actorID(r)).Scan(&id)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan titik absen.")
 		return
 	}
-	id, _ := result.LastInsertId()
 	if err := h.record(r, tx, "create", "work_base_point", id, nil, in); err != nil {
 		h.fail(w, err, "Gagal mencatat audit titik absen.")
 		return
@@ -406,17 +405,17 @@ func (h *handler) updatePoint(w http.ResponseWriter, r *http.Request) {
 
 	if in.IsPrimary {
 		if _, err := tx.ExecContext(r.Context(),
-			`UPDATE work_base_points SET is_primary = 0
-			 WHERE work_base_id = ? AND id <> ? AND is_primary = 1`, workBaseID, id); err != nil {
+			`UPDATE work_base_points SET is_primary = FALSE
+			 WHERE work_base_id = $1 AND id <> $2 AND is_primary = TRUE`, workBaseID, id); err != nil {
 			h.fail(w, err, "Gagal mengatur titik utama.")
 			return
 		}
 	}
 
 	if _, err := tx.ExecContext(r.Context(), `UPDATE work_base_points SET
-		name = ?, latitude = ?, longitude = ?, radius_meters = ?, is_primary = ?,
-		is_active = ?, updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND work_base_id = ? AND deleted_at IS NULL`,
+		name = $1, latitude = $2, longitude = $3, radius_meters = $4, is_primary = $5,
+		is_active = $6, updated_by = $7, updated_at = NOW()
+		WHERE id = $8 AND work_base_id = $9 AND deleted_at IS NULL`,
 		in.Name, in.Latitude, in.Longitude, in.RadiusMeters, in.IsPrimary, in.IsActive,
 		actorID(r), id, workBaseID); err != nil {
 		h.fail(w, err, "Gagal menyimpan titik absen.")
@@ -447,15 +446,15 @@ func (h *handler) ensurePrimaryPoint(ctx context.Context, tx *sql.Tx, workBaseID
 	var primary int
 	if err := tx.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM work_base_points
-		 WHERE work_base_id = ? AND is_primary = 1 AND is_active = 1 AND deleted_at IS NULL`,
+		 WHERE work_base_id = $1 AND is_primary = TRUE AND is_active = TRUE AND deleted_at IS NULL`,
 		workBaseID).Scan(&primary); err != nil {
 		return err
 	}
 	if primary > 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE work_base_points SET is_primary = 1
-		WHERE work_base_id = ? AND is_active = 1 AND deleted_at IS NULL
+	_, err := tx.ExecContext(ctx, `UPDATE work_base_points SET is_primary = TRUE
+		WHERE work_base_id = $1 AND is_active = TRUE AND deleted_at IS NULL
 		ORDER BY name, id LIMIT 1`, workBaseID)
 	return err
 }
@@ -489,8 +488,8 @@ func (h *handler) deletePoint(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE work_base_points SET deleted_at = NOW(), is_active = 0, is_primary = 0,
-		 updated_by = ?, updated_at = NOW() WHERE id = ? AND work_base_id = ?`,
+		`UPDATE work_base_points SET deleted_at = NOW(), is_active = FALSE, is_primary = FALSE,
+		 updated_by = $1, updated_at = NOW() WHERE id = $2 AND work_base_id = $3`,
 		actorID(r), id, workBaseID); err != nil {
 		h.fail(w, err, "Gagal menghapus titik absen.")
 		return
@@ -509,4 +508,3 @@ func (h *handler) deletePoint(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.OK(w, "Titik absen dihapus.")
 }
-

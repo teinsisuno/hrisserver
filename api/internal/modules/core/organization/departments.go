@@ -72,14 +72,14 @@ const departmentSelect = `SELECT d.id, d.uuid, d.parent_id, p.name, d.code, d.na
 		(SELECT COUNT(DISTINCT h.employee_id) FROM employee_work_histories h
 		 JOIN employees e ON e.id = h.employee_id
 		 WHERE h.department_id = d.id AND h.end_date IS NULL
-		   AND e.deleted_at IS NULL AND e.is_active = 1) AS employee_count
+		   AND e.deleted_at IS NULL AND e.is_active = TRUE) AS employee_count
 	FROM departments d
 	LEFT JOIN departments p ON p.id = d.parent_id
 	LEFT JOIN users u ON u.id = d.updated_by`
 
 func (h *handler) readDepartment(ctx context.Context, id int64) (*departmentRow, error) {
 	row := &departmentRow{}
-	err := h.deps.DB.QueryRowContext(ctx, departmentSelect+` WHERE d.id = ? AND d.deleted_at IS NULL`, id).
+	err := h.deps.DB.QueryRowContext(ctx, departmentSelect+` WHERE d.id = $1 AND d.deleted_at IS NULL`, id).
 		Scan(&row.ID, &row.UUID, &row.ParentID, &row.ParentName, &row.Code, &row.Name,
 			&row.Description, &row.ManagerEmployeeID, &row.CostCenter, &row.Level, &row.Path,
 			&row.SortOrder, &row.IsActive, &row.CreatedAt, &row.UpdatedAt, &row.UpdatedBy,
@@ -133,9 +133,8 @@ func (h *handler) listDepartments(w http.ResponseWriter, r *http.Request) {
 	where := `d.deleted_at IS NULL` + status
 	args := []any{}
 	if search != "" {
-		where += ` AND (d.code LIKE ? OR d.name LIKE ?)`
-		pattern := likePattern(search)
-		args = append(args, pattern, pattern)
+		mark := nextMark(&args, likePattern(search))
+		where += ` AND (d.code ILIKE ` + mark + ` OR d.name ILIKE ` + mark + `)`
 	}
 
 	rows, err := h.deps.DB.QueryContext(r.Context(), departmentSelect+` WHERE `+where+
@@ -285,11 +284,10 @@ func (h *handler) validateDepartment(ctx context.Context, raw departmentPayload,
 
 	if in.Code != "" && len(fields) == 0 {
 		var used int
-		query := `SELECT COUNT(*) FROM departments WHERE code = ? AND deleted_at IS NULL`
+		query := `SELECT COUNT(*) FROM departments WHERE code = $1 AND deleted_at IS NULL`
 		args := []any{in.Code}
 		if existing != nil {
-			query += ` AND id <> ?`
-			args = append(args, existing.ID)
+			query += ` AND id <> ` + nextMark(&args, existing.ID)
 		}
 		if err := h.deps.DB.QueryRowContext(ctx, query, args...).Scan(&used); err != nil {
 			return in, nil, err
@@ -350,16 +348,16 @@ func (h *handler) createDepartment(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO departments
+	var id int64
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO departments
 		(uuid, parent_id, code, name, description, cost_center, level, path, sort_order, is_active, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, '/', ?, ?, ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, '/', $7, $8, $9, $10) RETURNING id`,
 		in.ParentID, in.Code, in.Name, in.Description, in.CostCenter, in.Level, in.SortOrder,
-		in.IsActive, actorID(r), actorID(r))
+		in.IsActive, actorID(r), actorID(r)).Scan(&id)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan bagian.")
 		return
 	}
-	id, _ := result.LastInsertId()
 	path := "/" + strconv.FormatInt(id, 10) + "/"
 	if in.ParentID != nil {
 		parent, err := h.readDepartment(r.Context(), *in.ParentID)
@@ -370,7 +368,7 @@ func (h *handler) createDepartment(w http.ResponseWriter, r *http.Request) {
 		path = parent.Path + strconv.FormatInt(id, 10) + "/"
 	}
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE departments SET path = ? WHERE id = ?`, path, id); err != nil {
+		`UPDATE departments SET path = $1 WHERE id = $2`, path, id); err != nil {
 		h.fail(w, err, "Gagal menghitung path bagian.")
 		return
 	}
@@ -449,9 +447,9 @@ func (h *handler) updateDepartment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if _, err := tx.ExecContext(r.Context(), `UPDATE departments SET
-		parent_id = ?, name = ?, description = ?, cost_center = ?, level = ?, path = ?,
-		sort_order = ?, is_active = ?, updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND deleted_at IS NULL`,
+		parent_id = $1, name = $2, description = $3, cost_center = $4, level = $5, path = $6,
+		sort_order = $7, is_active = $8, updated_by = $9, updated_at = NOW()
+		WHERE id = $10 AND deleted_at IS NULL`,
 		in.ParentID, in.Name, in.Description, in.CostCenter, newLevel, newPath,
 		in.SortOrder, in.IsActive, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menyimpan bagian.")
@@ -461,8 +459,8 @@ func (h *handler) updateDepartment(w http.ResponseWriter, r *http.Request) {
 	if parentChanged {
 		delta := newLevel - existing.Level
 		if _, err := tx.ExecContext(r.Context(), `UPDATE departments
-			SET level = level + ?, path = CONCAT(?, SUBSTRING(path, ?))
-			WHERE path LIKE CONCAT(?, '%') AND id <> ?`,
+			SET level = level + $1, path = CONCAT($2, SUBSTR(path, $3))
+			WHERE path LIKE CONCAT($4, '%') AND id <> $5`,
 			delta, newPath, len(existing.Path)+1, existing.Path, id); err != nil {
 			h.fail(w, err, "Gagal memindahkan turunan bagian.")
 			return
@@ -519,7 +517,7 @@ func (h *handler) deleteDepartment(w http.ResponseWriter, r *http.Request) {
 	}
 	var histories int
 	if err := h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT COUNT(*) FROM employee_work_histories WHERE department_id = ?`, id).Scan(&histories); err != nil {
+		`SELECT COUNT(*) FROM employee_work_histories WHERE department_id = $1`, id).Scan(&histories); err != nil {
 		h.fail(w, err, "Gagal memeriksa riwayat bagian.")
 		return
 	}
@@ -536,8 +534,8 @@ func (h *handler) deleteDepartment(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE departments SET deleted_at = NOW(), is_active = 0, updated_by = ?, updated_at = NOW()
-		 WHERE id = ?`, actorID(r), id); err != nil {
+		`UPDATE departments SET deleted_at = NOW(), is_active = FALSE, updated_by = $1, updated_at = NOW()
+		 WHERE id = $2`, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menghapus bagian.")
 		return
 	}
@@ -551,6 +549,3 @@ func (h *handler) deleteDepartment(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.OK(w, "Bagian dihapus.")
 }
-
-
-

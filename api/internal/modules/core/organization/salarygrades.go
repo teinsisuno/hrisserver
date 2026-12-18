@@ -64,7 +64,7 @@ const salaryGradeSelect = `SELECT sg.id, sg.uuid, sg.code, sg.name, sg.min_salar
 
 func (h *handler) readSalaryGrade(ctx context.Context, id int64) (*salaryGradeRow, error) {
 	row := &salaryGradeRow{}
-	err := h.deps.DB.QueryRowContext(ctx, salaryGradeSelect+` WHERE sg.id = ? AND sg.deleted_at IS NULL`, id).
+	err := h.deps.DB.QueryRowContext(ctx, salaryGradeSelect+` WHERE sg.id = $1 AND sg.deleted_at IS NULL`, id).
 		Scan(&row.ID, &row.UUID, &row.Code, &row.Name, &row.MinSalary, &row.MaxSalary,
 			&row.Description, &row.IsActive, &row.SortOrder, &row.CreatedAt, &row.UpdatedAt,
 			&row.UpdatedBy, &row.UpdatedByName, &row.PositionCount, &row.EmployeeCount)
@@ -113,9 +113,8 @@ func (h *handler) listSalaryGrades(w http.ResponseWriter, r *http.Request) {
 	where := `sg.deleted_at IS NULL` + status
 	args := []any{}
 	if search != "" {
-		where += ` AND (sg.code LIKE ? OR sg.name LIKE ?)`
-		pattern := likePattern(search)
-		args = append(args, pattern, pattern)
+		mark := nextMark(&args, likePattern(search))
+		where += ` AND (sg.code ILIKE ` + mark + ` OR sg.name ILIKE ` + mark + `)`
 	}
 
 	var total int
@@ -125,9 +124,11 @@ func (h *handler) listSalaryGrades(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	limit := nextMark(&args, page.PerPage)
+	offset := nextMark(&args, page.Offset)
 	rows, err := h.deps.DB.QueryContext(r.Context(), salaryGradeSelect+` WHERE `+where+
-		` ORDER BY sg.sort_order, sg.name, sg.id LIMIT ? OFFSET ?`,
-		append(args, page.PerPage, page.Offset)...)
+		` ORDER BY sg.sort_order, sg.name, sg.id LIMIT `+limit+` OFFSET `+offset,
+		args...)
 	if err != nil {
 		h.fail(w, err, "Gagal memuat golongan gaji.")
 		return
@@ -261,11 +262,10 @@ func (h *handler) validateSalaryGrade(ctx context.Context, raw salaryGradePayloa
 
 	if in.Code != "" && len(fields) == 0 {
 		var used int
-		query := `SELECT COUNT(*) FROM salary_grades WHERE code = ? AND deleted_at IS NULL`
+		query := `SELECT COUNT(*) FROM salary_grades WHERE code = $1 AND deleted_at IS NULL`
 		args := []any{in.Code}
 		if existing != nil {
-			query += ` AND id <> ?`
-			args = append(args, existing.ID)
+			query += ` AND id <> ` + nextMark(&args, existing.ID)
 		}
 		if err := h.deps.DB.QueryRowContext(ctx, query, args...).Scan(&used); err != nil {
 			return in, nil, err
@@ -303,16 +303,16 @@ func (h *handler) createSalaryGrade(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO salary_grades
+	var id int64
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO salary_grades
 		(uuid, code, name, min_salary, max_salary, description, is_active, sort_order, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
 		in.Code, in.Name, in.MinSalary, in.MaxSalary, in.Description, in.IsActive,
-		in.SortOrder, actorID(r), actorID(r))
+		in.SortOrder, actorID(r), actorID(r)).Scan(&id)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan golongan gaji.")
 		return
 	}
-	id, _ := result.LastInsertId()
 	if err := h.record(r, tx, "create", "salary_grade", id, nil, in); err != nil {
 		h.fail(w, err, "Gagal mencatat audit golongan gaji.")
 		return
@@ -368,9 +368,9 @@ func (h *handler) updateSalaryGrade(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(r.Context(), `UPDATE salary_grades SET
-		name = ?, min_salary = ?, max_salary = ?, description = ?, is_active = ?,
-		sort_order = ?, updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND deleted_at IS NULL`,
+		name = $1, min_salary = $2, max_salary = $3, description = $4, is_active = $5,
+		sort_order = $6, updated_by = $7, updated_at = NOW()
+		WHERE id = $8 AND deleted_at IS NULL`,
 		in.Name, in.MinSalary, in.MaxSalary, in.Description, in.IsActive, in.SortOrder,
 		actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menyimpan golongan gaji.")
@@ -426,8 +426,8 @@ func (h *handler) deleteSalaryGrade(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE salary_grades SET deleted_at = NOW(), is_active = 0, updated_by = ?, updated_at = NOW()
-		 WHERE id = ?`, actorID(r), id); err != nil {
+		`UPDATE salary_grades SET deleted_at = NOW(), is_active = FALSE, updated_by = $1, updated_at = NOW()
+		 WHERE id = $2`, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menghapus golongan gaji.")
 		return
 	}
@@ -441,4 +441,3 @@ func (h *handler) deleteSalaryGrade(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.OK(w, "Golongan gaji dihapus.")
 }
-

@@ -16,44 +16,44 @@ import (
 var positionCodePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]{1,49}$`)
 
 type positionRow struct {
-	ID                   int64
-	UUID                 string
-	DepartmentID         int64
-	DepartmentName       string
-	Code                 string
-	Name                 string
-	Description          sql.NullString
-	JobGrade             sql.NullString
-	SalaryGradeID        sql.NullInt64
-	SalaryGradeCode      sql.NullString
-	SalaryGradeName      sql.NullString
-	ReportsToPositionID  sql.NullInt64
+	ID                    int64
+	UUID                  string
+	DepartmentID          int64
+	DepartmentName        string
+	Code                  string
+	Name                  string
+	Description           sql.NullString
+	JobGrade              sql.NullString
+	SalaryGradeID         sql.NullInt64
+	SalaryGradeCode       sql.NullString
+	SalaryGradeName       sql.NullString
+	ReportsToPositionID   sql.NullInt64
 	ReportsToPositionName sql.NullString
-	IsManagerial         bool
-	MaxIncumbents        int
-	Requirements         sql.NullString
-	SortOrder            int
-	IsActive             bool
-	CreatedAt            sql.NullTime
-	UpdatedAt            sql.NullTime
-	UpdatedBy            sql.NullInt64
-	UpdatedByName        sql.NullString
-	EmployeeCount        int
+	IsManagerial          bool
+	MaxIncumbents         int
+	Requirements          sql.NullString
+	SortOrder             int
+	IsActive              bool
+	CreatedAt             sql.NullTime
+	UpdatedAt             sql.NullTime
+	UpdatedBy             sql.NullInt64
+	UpdatedByName         sql.NullString
+	EmployeeCount         int
 }
 
 type positionPayload struct {
-	DepartmentID          *int64      `json:"department_id"`
-	Code                  *string     `json:"code"`
-	Name                  *string     `json:"name"`
-	Description           *string     `json:"description"`
-	JobGrade              *string     `json:"job_grade"`
-	SalaryGradeID         nullableInt `json:"salary_grade_id"`
-	ReportsToPositionID   nullableInt `json:"reports_to_position_id"`
-	IsManagerial          *bool       `json:"is_managerial"`
-	MaxIncumbents         *int        `json:"max_incumbents"`
-	Requirements          *string     `json:"requirements"`
-	SortOrder             *int        `json:"sort_order"`
-	IsActive              *bool       `json:"is_active"`
+	DepartmentID        *int64      `json:"department_id"`
+	Code                *string     `json:"code"`
+	Name                *string     `json:"name"`
+	Description         *string     `json:"description"`
+	JobGrade            *string     `json:"job_grade"`
+	SalaryGradeID       nullableInt `json:"salary_grade_id"`
+	ReportsToPositionID nullableInt `json:"reports_to_position_id"`
+	IsManagerial        *bool       `json:"is_managerial"`
+	MaxIncumbents       *int        `json:"max_incumbents"`
+	Requirements        *string     `json:"requirements"`
+	SortOrder           *int        `json:"sort_order"`
+	IsActive            *bool       `json:"is_active"`
 }
 
 type positionInput struct {
@@ -79,7 +79,7 @@ const positionSelect = `SELECT p.id, p.uuid, p.department_id, d.name, p.code, p.
 		(SELECT COUNT(DISTINCT h.employee_id) FROM employee_work_histories h
 		 JOIN employees e ON e.id = h.employee_id
 		 WHERE h.position_id = p.id AND h.end_date IS NULL
-		   AND e.deleted_at IS NULL AND e.is_active = 1) AS employee_count
+		   AND e.deleted_at IS NULL AND e.is_active = TRUE) AS employee_count
 	FROM positions p
 	JOIN departments d ON d.id = p.department_id
 	LEFT JOIN salary_grades sg ON sg.id = p.salary_grade_id
@@ -88,7 +88,7 @@ const positionSelect = `SELECT p.id, p.uuid, p.department_id, d.name, p.code, p.
 
 func (h *handler) readPosition(ctx context.Context, id int64) (*positionRow, error) {
 	row := &positionRow{}
-	err := h.deps.DB.QueryRowContext(ctx, positionSelect+` WHERE p.id = ? AND p.deleted_at IS NULL`, id).
+	err := h.deps.DB.QueryRowContext(ctx, positionSelect+` WHERE p.id = $1 AND p.deleted_at IS NULL`, id).
 		Scan(&row.ID, &row.UUID, &row.DepartmentID, &row.DepartmentName, &row.Code, &row.Name,
 			&row.Description, &row.JobGrade, &row.SalaryGradeID, &row.SalaryGradeCode,
 			&row.SalaryGradeName, &row.ReportsToPositionID, &row.ReportsToPositionName,
@@ -153,13 +153,11 @@ func (h *handler) listPositions(w http.ResponseWriter, r *http.Request) {
 			httpx.FieldError(w, map[string]string{"department_id": "Bagian tidak dikenal."})
 			return
 		}
-		where += ` AND p.department_id = ?`
-		args = append(args, departmentID)
+		where += ` AND p.department_id = ` + nextMark(&args, departmentID)
 	}
 	if search != "" {
-		where += ` AND (p.code LIKE ? OR p.name LIKE ?)`
-		pattern := likePattern(search)
-		args = append(args, pattern, pattern)
+		mark := nextMark(&args, likePattern(search))
+		where += ` AND (p.code ILIKE ` + mark + ` OR p.name ILIKE ` + mark + `)`
 	}
 
 	var total int
@@ -169,9 +167,11 @@ func (h *handler) listPositions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	limit := nextMark(&args, page.PerPage)
+	offset := nextMark(&args, page.Offset)
 	rows, err := h.deps.DB.QueryContext(r.Context(), positionSelect+` WHERE `+where+
-		` ORDER BY p.sort_order, p.name, p.id LIMIT ? OFFSET ?`,
-		append(args, page.PerPage, page.Offset)...)
+		` ORDER BY p.sort_order, p.name, p.id LIMIT `+limit+` OFFSET `+offset,
+		args...)
 	if err != nil {
 		h.fail(w, err, "Gagal memuat jabatan.")
 		return
@@ -218,9 +218,9 @@ func (h *handler) getPosition(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) positionExists(ctx context.Context, id int64, activeOnly bool) (bool, error) {
-	query := `SELECT COUNT(*) FROM positions WHERE id = ? AND deleted_at IS NULL`
+	query := `SELECT COUNT(*) FROM positions WHERE id = $1 AND deleted_at IS NULL`
 	if activeOnly {
-		query += ` AND is_active = 1`
+		query += ` AND is_active = TRUE`
 	}
 	var count int
 	err := h.deps.DB.QueryRowContext(ctx, query, id).Scan(&count)
@@ -235,7 +235,7 @@ func (h *handler) positionCycle(ctx context.Context, startID, selfID int64) (boo
 		}
 		var next sql.NullInt64
 		err := h.deps.DB.QueryRowContext(ctx,
-			`SELECT reports_to_position_id FROM positions WHERE id = ? AND deleted_at IS NULL`,
+			`SELECT reports_to_position_id FROM positions WHERE id = $1 AND deleted_at IS NULL`,
 			current).Scan(&next)
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
@@ -391,7 +391,7 @@ func (h *handler) validatePosition(ctx context.Context, raw positionPayload, exi
 		var count int
 		if err := h.deps.DB.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM salary_grades
-			 WHERE id = ? AND is_active = 1 AND deleted_at IS NULL`, *in.SalaryGradeID).Scan(&count); err != nil {
+			 WHERE id = $1 AND is_active = TRUE AND deleted_at IS NULL`, *in.SalaryGradeID).Scan(&count); err != nil {
 			return in, nil, err
 		}
 		if count == 0 {
@@ -427,11 +427,10 @@ func (h *handler) validatePosition(ctx context.Context, raw positionPayload, exi
 
 	if in.Code != "" && len(fields) == 0 {
 		var used int
-		query := `SELECT COUNT(*) FROM positions WHERE code = ? AND deleted_at IS NULL`
+		query := `SELECT COUNT(*) FROM positions WHERE code = $1 AND deleted_at IS NULL`
 		args := []any{in.Code}
 		if existing != nil {
-			query += ` AND id <> ?`
-			args = append(args, existing.ID)
+			query += ` AND id <> ` + nextMark(&args, existing.ID)
 		}
 		if err := h.deps.DB.QueryRowContext(ctx, query, args...).Scan(&used); err != nil {
 			return in, nil, err
@@ -464,7 +463,7 @@ func (h *handler) createPosition(w http.ResponseWriter, r *http.Request) {
 
 	var departmentActive int
 	if err := h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT COUNT(*) FROM departments WHERE id = ? AND is_active = 1 AND deleted_at IS NULL`,
+		`SELECT COUNT(*) FROM departments WHERE id = $1 AND is_active = TRUE AND deleted_at IS NULL`,
 		in.DepartmentID).Scan(&departmentActive); err != nil {
 		h.fail(w, err, "Gagal memeriksa bagian.")
 		return
@@ -481,19 +480,19 @@ func (h *handler) createPosition(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO positions
+	var id int64
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO positions
 		(uuid, department_id, code, name, description, job_grade, salary_grade_id,
 		 reports_to_position_id, is_managerial, max_incumbents, requirements, sort_order,
 		 is_active, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
 		in.DepartmentID, in.Code, in.Name, in.Description, in.JobGrade, in.SalaryGradeID,
 		in.ReportsToPositionID, in.IsManagerial, in.MaxIncumbents, in.Requirements,
-		in.SortOrder, in.IsActive, actorID(r), actorID(r))
+		in.SortOrder, in.IsActive, actorID(r), actorID(r)).Scan(&id)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan jabatan.")
 		return
 	}
-	id, _ := result.LastInsertId()
 	if err := h.record(r, tx, "create", "position", id, nil, in); err != nil {
 		h.fail(w, err, "Gagal mencatat audit jabatan.")
 		return
@@ -555,10 +554,10 @@ func (h *handler) updatePosition(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(r.Context(), `UPDATE positions SET
-		name = ?, description = ?, job_grade = ?, salary_grade_id = ?,
-		reports_to_position_id = ?, is_managerial = ?, max_incumbents = ?,
-		requirements = ?, sort_order = ?, is_active = ?, updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND deleted_at IS NULL`,
+		name = $1, description = $2, job_grade = $3, salary_grade_id = $4,
+		reports_to_position_id = $5, is_managerial = $6, max_incumbents = $7,
+		requirements = $8, sort_order = $9, is_active = $10, updated_by = $11, updated_at = NOW()
+		WHERE id = $12 AND deleted_at IS NULL`,
 		in.Name, in.Description, in.JobGrade, in.SalaryGradeID, in.ReportsToPositionID,
 		in.IsManagerial, in.MaxIncumbents, in.Requirements, in.SortOrder, in.IsActive,
 		actorID(r), id); err != nil {
@@ -599,7 +598,7 @@ func (h *handler) deletePosition(w http.ResponseWriter, r *http.Request) {
 	}
 	var histories int
 	if err := h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT COUNT(*) FROM employee_work_histories WHERE position_id = ?`, id).Scan(&histories); err != nil {
+		`SELECT COUNT(*) FROM employee_work_histories WHERE position_id = $1`, id).Scan(&histories); err != nil {
 		h.fail(w, err, "Gagal memeriksa riwayat jabatan.")
 		return
 	}
@@ -610,7 +609,7 @@ func (h *handler) deletePosition(w http.ResponseWriter, r *http.Request) {
 	}
 	var subordinates int
 	if err := h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT COUNT(*) FROM positions WHERE reports_to_position_id = ? AND deleted_at IS NULL`,
+		`SELECT COUNT(*) FROM positions WHERE reports_to_position_id = $1 AND deleted_at IS NULL`,
 		id).Scan(&subordinates); err != nil {
 		h.fail(w, err, "Gagal memeriksa atasan jabatan.")
 		return
@@ -628,8 +627,8 @@ func (h *handler) deletePosition(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE positions SET deleted_at = NOW(), is_active = 0, updated_by = ?, updated_at = NOW()
-		 WHERE id = ?`, actorID(r), id); err != nil {
+		`UPDATE positions SET deleted_at = NOW(), is_active = FALSE, updated_by = $1, updated_at = NOW()
+		 WHERE id = $2`, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menghapus jabatan.")
 		return
 	}
@@ -643,6 +642,3 @@ func (h *handler) deletePosition(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.OK(w, "Jabatan dihapus.")
 }
-
-
-
