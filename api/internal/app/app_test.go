@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/hris-majalengka/api/internal/config"
+	"github.com/hris-majalengka/api/internal/desktop"
 	"github.com/hris-majalengka/api/internal/pgrt"
 )
 
@@ -201,4 +202,47 @@ func repoMigrationsDir(t *testing.T) string {
 	_, file, _, _ := runtime.Caller(0)
 	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", ".."))
 	return filepath.Join(root, "scripts", "db")
+}
+
+func TestRunClientFallsBackToBrowserWhenWindowUnavailable(t *testing.T) {
+	if os.Getenv("TEST_EMBEDDED_PG") != "1" {
+		t.Skip("set TEST_EMBEDDED_PG=1")
+	}
+	port, _ := pgrt.FreePort()
+	cfg := testConfig(t, strconv.Itoa(port))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	browserURL := make(chan string, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, ModeClient, cfg, Deps{
+			OpenWindow: func(ctx context.Context, url string) error {
+				return desktop.ErrUnavailable
+			},
+			OpenBrowser: func(url string) error {
+				browserURL <- url
+				cancel()
+				return nil
+			},
+		})
+	}()
+	select {
+	case got := <-browserURL:
+		want := "http://127.0.0.1:" + strconv.Itoa(port)
+		if got != want {
+			t.Fatalf("browser URL = %q, mau %q", got, want)
+		}
+	case err := <-done:
+		t.Fatalf("Run selesai sebelum fallback browser: %v", err)
+	case <-time.After(3 * time.Minute):
+		t.Fatal("timeout fallback browser")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run fallback: %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("timeout shutdown fallback")
+	}
 }

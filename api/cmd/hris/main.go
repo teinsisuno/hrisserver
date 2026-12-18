@@ -11,10 +11,12 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/hris-majalengka/api/internal/app"
 	"github.com/hris-majalengka/api/internal/config"
+	"github.com/hris-majalengka/api/internal/instancelock"
 	"github.com/hris-majalengka/api/internal/migrate"
 	"github.com/hris-majalengka/api/internal/pgrt"
 )
@@ -32,6 +34,12 @@ func main() {
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
+	switch cmd {
+	case "server", "client", "migrate":
+	default:
+		usage()
+		os.Exit(2)
+	}
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -51,9 +59,6 @@ func main() {
 		if err := runMigrate(ctx, cfg); err != nil {
 			log.Fatal(err)
 		}
-	default:
-		usage()
-		os.Exit(2)
 	}
 }
 
@@ -61,6 +66,9 @@ func runMigrate(ctx context.Context, cfg config.Config) error {
 	dsn := cfg.DSN
 	var rt *pgrt.Runtime
 	if cfg.PGEmbedded {
+		if url, ok := instancelock.Check(filepath.Join(cfg.DataDir, "client.lock")); ok {
+			return fmt.Errorf("instance klien sedang berjalan di %s; hentikan dulu sebelum migrate", url)
+		}
 		started, err := pgrt.Start(ctx, pgrt.Config{
 			DataDir:     cfg.DataDir,
 			BinariesDir: cfg.PGBinariesDir,

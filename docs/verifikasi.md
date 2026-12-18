@@ -808,3 +808,11 @@ Lingkungan eksekusi: Windows 10 amd64, Go 1.27.1, `CGO_ENABLED=0`, Node 24.21.0;
 - **Build Linux** (`linux && cgo` dengan WebKitGTK2, serta fallback `xdg-open`) belum dikompilasi di mesin Windows ini.
 - **`cmd/mysql2pg` terhadap data MySQL nyata** belum dijalankan karena server MySQL tidak tersedia; baru uji unit konversi/irisan tabel.
 - Installer `.exe`/`install.sh` dan layanan OS (Windows service/systemd) adalah P5; updater adalah P6.
+
+### Perbaikan pasca-review P1
+
+- Windows WebView: pembatalan ctx memakai `Dispatch` ke thread UI (bukan `Terminate` lintas-thread), dan user-data WebView2 unik per PID agar instance kedua bisa membuka jendela.
+- Lock instance klien ditulis atomik (file sementara + hard-link) dengan nonce pemilik; PID mati = basi walau URL sehat; PID hidup yang masih start ditunggu sampai health siap; `Release` hanya menghapus lock miliknya; `HTTP_ADDR` non-loopback dipaksa loopback untuk klien.
+- PostgreSQL tertanam: Job Object Windows `KILL_ON_JOB_CLOSE` agar postgres ikut mati bila proses induk dibunuh; `postmaster.pid` basi dibersihkan otomatis dan PID hidup menghasilkan error jelas; `hris migrate` menolak saat klien sedang berjalan.
+- Fallback WebView gagal: server lokal tetap hidup dan URL dibuka di browser default; pesan manual bila browser juga gagal; subcommand divalidasi sebelum memuat konfigurasi.
+- Uji gated dijalankan ulang setelah perbaikan: `TEST_EMBEDDED_PG=1 go test ./internal/pgrt ./internal/app -count=1` lulus (termasuk fallback browser dan postmaster.pid basi/hidup); `go test ./...` dan `go vet ./...` lulus.

@@ -42,6 +42,12 @@ func TestEmbeddedPostgresLifecycleAndMigrate(t *testing.T) {
 	}
 	ctx := context.Background()
 	dataDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dataDir, "pgdata"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "pgdata", "postmaster.pid"), []byte("100000000\nstale\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	rt, err := Start(ctx, Config{DataDir: dataDir, Port: 0, User: "hris", Password: "hris_embedded", Database: "hris", Timezone: "Asia/Jakarta"})
 	if err != nil {
@@ -115,4 +121,39 @@ func repoRoot(t *testing.T) string {
 	t.Helper()
 	_, file, _, _ := runtime.Caller(0)
 	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", ".."))
+}
+
+func TestPostmasterPIDParse(t *testing.T) {
+	dir := t.TempDir()
+	if pid, err := postmasterPID(dir); err != nil || pid != 0 {
+		t.Fatalf("tanpa file: %d err %v", pid, err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "pgdata"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pgdata", "postmaster.pid"), []byte("4321\n/data\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pid, err := postmasterPID(dir)
+	if err != nil || pid != 4321 {
+		t.Fatalf("parse pid = %d err %v", pid, err)
+	}
+}
+
+func TestStartRefusesLivePostmasterPID(t *testing.T) {
+	if os.Getenv("TEST_EMBEDDED_PG") != "1" {
+		t.Skip("set TEST_EMBEDDED_PG=1")
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "pgdata"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := strconv.Itoa(os.Getpid()) + "\n" + dir + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "pgdata", "postmaster.pid"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Start(context.Background(), Config{DataDir: dir, Port: 0, User: "hris", Password: "hris_embedded", Database: "hris", Timezone: "Asia/Jakarta"})
+	if err == nil || !strings.Contains(err.Error(), "masih berjalan") {
+		t.Fatalf("Start dengan postmaster.pid hidup harus error jelas, dapat %v", err)
+	}
 }

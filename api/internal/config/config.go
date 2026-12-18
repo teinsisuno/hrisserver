@@ -4,6 +4,7 @@ package config
 import (
 	"bufio"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -139,11 +140,25 @@ func DefaultDataDir() string {
 // ListenAddress menentukan alamat dengar HTTP sesuai mode. HTTP_ADDR (bila
 // diisi) menang; server terbuka ke LAN, klien hanya loopback.
 func (c Config) ListenAddress(mode string) string {
+	if mode == "client" {
+		if c.HTTPAddr != "" {
+			if host, port, err := net.SplitHostPort(c.HTTPAddr); err == nil {
+				if host == "127.0.0.1" || host == "localhost" || host == "::1" {
+					return c.HTTPAddr
+				}
+				if host == "" && port != "" {
+					return "127.0.0.1:" + port
+				}
+				if port != "" {
+					// HTTP_ADDR non-loopback tidak diizinkan untuk klien.
+					return "127.0.0.1:" + port
+				}
+			}
+		}
+		return "127.0.0.1:" + c.Port
+	}
 	if c.HTTPAddr != "" {
 		return c.HTTPAddr
-	}
-	if mode == "client" {
-		return "127.0.0.1:" + c.Port
 	}
 	return "0.0.0.0:" + c.Port
 }

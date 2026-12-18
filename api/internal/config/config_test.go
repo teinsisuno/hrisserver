@@ -18,6 +18,17 @@ func TestListenAddressByMode(t *testing.T) {
 	if got := cfg.ListenAddress("server"); got != "127.0.0.1:9000" {
 		t.Fatalf("override = %q", got)
 	}
+	if got := cfg.ListenAddress("client"); got != "127.0.0.1:9000" {
+		t.Fatalf("override loopback client = %q", got)
+	}
+	cfg.HTTPAddr = "0.0.0.0:9100"
+	if got := cfg.ListenAddress("client"); got != "127.0.0.1:9100" {
+		t.Fatalf("client tidak boleh bind LAN via HTTP_ADDR: %q", got)
+	}
+	cfg.HTTPAddr = ":9200"
+	if got := cfg.ListenAddress("client"); got != "127.0.0.1:9200" {
+		t.Fatalf("client wildcard harus dipaksa loopback: %q", got)
+	}
 }
 
 func TestLoadEmbeddedDoesNotRequireDSN(t *testing.T) {

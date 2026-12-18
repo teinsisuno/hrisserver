@@ -15,6 +15,8 @@ import (
 	"time"
 
 	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+
+	"github.com/hris-majalengka/api/internal/procutil"
 )
 
 type Config struct {
@@ -70,6 +72,17 @@ func Start(ctx context.Context, cfg Config) (*Runtime, error) {
 		}
 	}
 
+	if pid, err := postmasterPID(cfg.DataDir); err != nil {
+		return nil, err
+	} else if pid > 0 {
+		if procutil.Alive(pid) {
+			return nil, fmt.Errorf("pgrt: PostgreSQL tertanam masih berjalan (postmaster.pid PID %d, data=%s); hentikan proses itu dulu", pid, cfg.DataDir)
+		}
+		if err := os.Remove(filepath.Join(cfg.DataDir, "pgdata", "postmaster.pid")); err != nil && !os.IsNotExist(err) {
+			return nil, fmt.Errorf("pgrt: hapus postmaster.pid basi: %w", err)
+		}
+	}
+
 	port := cfg.Port
 	if port == 0 {
 		free, err := FreePort()
@@ -92,6 +105,8 @@ func Start(ctx context.Context, cfg Config) (*Runtime, error) {
 		logFile = f
 		logger = f
 	}
+
+	ensureChildDiesWithProcess(logger)
 
 	pgCfg := embeddedpostgres.DefaultConfig().
 		Version(embeddedpostgres.V17).

@@ -38,8 +38,9 @@ type DBHandle interface {
 }
 
 type Deps struct {
-	StartDB    func(ctx context.Context, mode Mode, cfg config.Config) (DBHandle, error)
-	OpenWindow func(ctx context.Context, url string) error
+	StartDB     func(ctx context.Context, mode Mode, cfg config.Config) (DBHandle, error)
+	OpenWindow  func(ctx context.Context, url string) error
+	OpenBrowser func(url string) error
 }
 
 type pgHandle struct{ rt *pgrt.Runtime }
@@ -55,8 +56,9 @@ func (h staticHandle) Stop() error { return nil }
 // DefaultDeps memakai PostgreSQL tertanam dan jendela WebView OS.
 func DefaultDeps() Deps {
 	return Deps{
-		StartDB:    defaultStartDB,
-		OpenWindow: desktop.Open,
+		StartDB:     defaultStartDB,
+		OpenWindow:  desktop.Open,
+		OpenBrowser: desktop.OpenBrowser,
 	}
 }
 
@@ -97,6 +99,9 @@ func Run(ctx context.Context, mode Mode, cfg config.Config, deps Deps) error {
 	}
 	if deps.OpenWindow == nil {
 		deps.OpenWindow = defaults.OpenWindow
+	}
+	if deps.OpenBrowser == nil {
+		deps.OpenBrowser = defaults.OpenBrowser
 	}
 	if err := os.MkdirAll(filepath.Join(cfg.DataDir, "logs"), 0o755); err != nil {
 		return fmt.Errorf("siapkan folder data: %w", err)
@@ -224,10 +229,17 @@ func Run(ctx context.Context, mode Mode, cfg config.Config, deps Deps) error {
 	if mode == ModeClient {
 		log.Printf("hris client: %s (data=%s)", baseURL, cfg.DataDir)
 		winErr := deps.OpenWindow(ctx, baseURL)
-		shutdown()
-		if winErr != nil {
-			return fmt.Errorf("jendela WebView gagal dibuka; buka %s di browser: %w", baseURL, winErr)
+		if winErr == nil {
+			shutdown()
+			return nil
 		}
+		// WebView gagal (mis. runtime belum ada): tetap layani dan tawarkan browser.
+		log.Printf("app: jendela WebView gagal (%v); membuka %s di browser default", winErr, baseURL)
+		if bErr := deps.OpenBrowser(baseURL); bErr != nil {
+			log.Printf("app: browser default juga gagal (%v); buka %s secara manual; tekan Ctrl+C untuk berhenti", bErr, baseURL)
+		}
+		<-ctx.Done()
+		shutdown()
 		return nil
 	}
 
@@ -246,8 +258,11 @@ func Run(ctx context.Context, mode Mode, cfg config.Config, deps Deps) error {
 }
 
 func openExistingWindow(ctx context.Context, deps Deps, url string) error {
-	if err := deps.OpenWindow(ctx, url); err != nil {
-		return fmt.Errorf("jendela WebView gagal dibuka; buka %s di browser: %w", url, err)
+	if err := deps.OpenWindow(ctx, url); err == nil {
+		return nil
 	}
-	return nil
+	if err := deps.OpenBrowser(url); err == nil {
+		return nil
+	}
+	return fmt.Errorf("jendela WebView dan browser default gagal dibuka; buka %s secara manual", url)
 }
