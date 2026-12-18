@@ -42,7 +42,7 @@ func TestReferenceScheduleSettingsOnPostgres(t *testing.T) {
 
 	status, body = do(t, env, admin, "POST", "/api/v1/core/schedule/calendars", map[string]any{
 		"code": "CAL-PG", "name": "Kalender PG", "year": 2026, "description": "",
-		"weekend_days": []int{6, 7}, "half_day_days": []int{6},
+		"weekend_days": []int{6, 7}, "half_day_days": []int{5},
 		"is_default": false, "is_active": true,
 	})
 	if status != 201 {

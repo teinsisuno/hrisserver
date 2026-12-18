@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,6 +37,8 @@ type Env struct {
 
 const testSecret = "0123456789abcdef0123456789abcdef"
 
+var schemaSeq uint64
+
 // New membuat schema uji baru pada TEST_DATABASE_DSN, menjalankan seluruh
 // migrasi, menanam akun superadmin id 1, lalu mengembalikan Env. Schema
 // dihapus otomatis saat uji selesai.
@@ -47,7 +50,7 @@ func New(t *testing.T) *Env {
 	}
 
 	ctx := context.Background()
-	schema := fmt.Sprintf("test_%d", time.Now().UnixNano())
+	schema := fmt.Sprintf("test_%d_%d", time.Now().UnixNano(), atomic.AddUint64(&schemaSeq, 1))
 
 	adminCfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
