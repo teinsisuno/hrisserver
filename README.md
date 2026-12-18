@@ -41,7 +41,9 @@ kehilangan akses. Rincian: [`docs/catatan-desain-iam.md`](docs/catatan-desain-ia
 
 - Go 1.27+
 - Node.js 20+ dan npm
-- MySQL 8 (default `127.0.0.1:3306`)
+- PostgreSQL 15+ (default `127.0.0.1:5432`); siapkan database mis. `hris` dan
+  `hris_test` (kosong, khusus uji integrasi)
+- MySQL 8 hanya bila ingin memindahkan data dari aplikasi/database lama (`cmd/mysql2pg`)
 
 ## 1. Konfigurasi
 
@@ -54,8 +56,9 @@ Sesuaikan minimal:
 
 | Variabel | Keterangan |
 |---|---|
-| `DATABASE_DSN` | Koneksi ke database aplikasi (default `hris`) |
-| `LEGACY_DATABASE_DSN` | Database aplikasi lama (`hris_go`) — hanya untuk migrasi impor |
+| `DATABASE_DSN` | URL PostgreSQL database aplikasi, mis. `postgres://user:pass@127.0.0.1:5432/hris?sslmode=disable` |
+| `MYSQL_SOURCE_DSN` | DSN MySQL lama — hanya dipakai `cmd/mysql2pg` untuk memindahkan data |
+| `TEST_DATABASE_DSN` | URL PostgreSQL database kosong khusus uji integrasi (`go test`) |
 | `BRANCH_ID` | Kode cabang; **harus sama** dengan `branch.code` |
 | `SESSION_SECRET` | String acak ≥ 48 karakter |
 
@@ -68,41 +71,29 @@ go run ./cmd/migrate
 
 Perilaku:
 
-1. Membuat database bila belum ada (`hris`).
-2. Menjalankan file `scripts/db/*.sql` berurutan, dicatat di `schema_migrations`.
-3. `0010_import_legacy.sql` menyalin data dari `hris_go` (users, organisasi,
-   karyawan, kontrak, cuti, payroll, audit log). File ini **dilewati otomatis**
-   bila database `hris_go` tidak ada.
-4. `0020_seed_rbac.sql` membuat role + matriks izin superadmin.
-5. `0030_seed_branch.sql` mengisi identitas cabang.
-6. `0050_iam.sql` mendesain ulang `users`, menambah `user_work_bases` dan katalog
-   `permissions`, lalu membangun matriks keempat role. Kata sandi 7 akun lama
-   tidak berubah (hash disalin apa adanya).
-7. `0060_seed_akun.sql` memberi role terbatas untuk akun lama (`monitoring`,
-   `pengawas`, `kasbon`). `0070_users_email_tombstone.sql` membebaskan email akun
-   yang dihapus tanpa menghilangkan jejaknya.
-8. `0080_branch_profile.sql` menambah `branch.npwp`, `email`, `website`, dan
-   `updated_by` untuk profil cabang (dipakai slip, kontrak, dan surat).
-9. `0090_branch_identity.sql` memisahkan nama perusahaan dari nama cabang dan
-   menambah penandatangan dokumen (`pic_name`, `hr_manager_name`,
-   `pic_signature_path`).
-10. `0100_page_settings.sql` membuat `page_settings` — pengaturan tampilan per
-    halaman untuk seluruh cabang (satu baris per `page_key`).
-11. `0110_master_organization.sql` mengarsipkan tabel organisasi lama sebagai
-    `legacy_*`, membuat tabel baru (work base, titik absen, bagian, jabatan,
-    golongan gaji), menyalin data dengan ID lama, dan memasang foreign key.
-12. `0111_master_reference.sql` membuat `reference_groups`/`reference_items`,
-    menyalin 52 item `konstanta`, dan menyiapkan baseline untuk instalasi baru.
-13. `0112_master_permissions.sql` menambah resource `reference` ke katalog izin.
-14. `0113_schedule_calendar.sql` membuat `work_calendars` + `holidays`, menyalin
-    2 kalender/19 hari libur lama, dan bootstrap kalender tahun berjalan.
-15. `0114_employee_references.sql` menambah konstanta karyawan: gender, agama,
-    status perkawinan, golongan darah, bank, PTKP, dan `contract_end`.
-16. `0115_calendar_half_day.sql` menambah `half_day_days` dan mengoreksi default
-    akhir pekan lama menjadi Minggu saja.
+1. Membuat database PostgreSQL bila belum ada (bila kredensial punya izin), lalu
+   menjalankan 19 file `scripts/db/*.sql` berurutan, dicatat di `schema_migrations`.
+2. Skema PostgreSQL bersih + seed: role & matriks izin superadmin, identitas
+   cabang, katalog izin, work base `BASE-01`, kalender tahun berjalan, katalog
+   referensi, dan konstanta karyawan.
+3. Tidak ada lagi impor lintas-database MySQL di file migrasi (tabel warisan
+   seperti `audit_logs`, `employee_contracts`, `pay_periods`, `pay_records`,
+   `leave_types`, `leave_requests`, `konstanta`, `companies` didefinisikan di
+   `0005_legacy_tables.sql`; datanya dipindahkan alat terpisah).
+4. **Memindahkan data MySQL lama** (database `hris` yang sudah berisi data
+   produksi) setelah migrasi PostgreSQL berjalan:
 
-Aman dijalankan berulang: file yang sudah tercatat tidak dijalankan lagi.
+   ```powershell
+   go run ./cmd/mysql2pg --confirm      # kosongkan tabel target (kecuali schema_migrations), salin semua tabel + ID
+   go run ./cmd/mysql2pg --verify-only  # bandingkan jumlah baris tiap tabel + checksum users (harus MATCH)
+   ```
 
+   ID dipertahankan, foreign key ditunda dalam satu transaksi, dan sequence
+   identity disetel ulang ke MAX(id). Alat ini gagal dengan exit non-zero bila
+   ada tabel/checksum yang tidak cocok.
+
+Aman dijalankan berulang: file yang sudah tercatat tidak dijalankan lagi, dan
+`mysql2pg` memeriksa hasil salinan.
 ## 3. Menjalankan
 
 **Produksi lokal (satu proses):**
@@ -136,11 +127,14 @@ rincian ada di [`docs/catatan-desain-iam.md`](docs/catatan-desain-iam.md).
 
 ```text
 api/
-├── cmd/{server,migrate,routedump}/
+├── cmd/{server,migrate,routedump,mysql2pg}/ // mysql2pg = alat pindah data MySQL→PostgreSQL
 └── internal/
     ├── auth/       sesi cookie, RBAC V/C/U/D, guard engine
     ├── config/     .env, BRANCH_ID, DSN
-    ├── db/         satu pool MySQL
+    ├── db/         satu pool PostgreSQL (pgx)
+    ├── migrate/    runner migrasi + pagar dialek PostgreSQL
+    ├── testdb/     harness uji integrasi (schema uji + migrasi)
+    ├── integration/ uji HTTP terhadap PostgreSQL
     ├── engine/     core/ & supervisor/ (Deps terpisah)
     ├── httpx/      satu bentuk respons
     ├── audit/      penulis jejak perubahan ke `audit_logs`
@@ -175,7 +169,7 @@ storage/      berkas publik (logo cabang) — disajikan sebagai /storage/*
 ## Verifikasi
 
 ```powershell
-cd api; go test ./...; go vet ./...
+cd api; go test ./...; go vet ./... # untuk uji integrasi: set TEST_DATABASE_DSN ke database PostgreSQL kosong
 cd web; npm run build
 ```
 
@@ -229,9 +223,8 @@ profil cabang, identitas instalasi, Data Master, kalender, dan daftar karyawan).
 - **Pengaturan halaman** disimpan per cabang (satu baris per `page_key`), default
   tetap di kode; `GET /core/page-settings/{pageKey}` selalu menjawab dengan
   `is_default` agar klien tidak perlu membedakan "belum diatur" dan 404.
-- **Data Master** memakai tabel organisasi baru; tabel hasil impor lama disimpan
-  sebagai `legacy_*` sampai F4 stabil. ID lama dipertahankan agar riwayat
-  karyawan tetap menunjuk baris yang benar. Kode master tidak dapat diubah dan
+- **Data Master** memakai tabel organisasi baru; data lama dipindahkan dengan ID
+  tetap lewat `cmd/mysql2pg`, sehingga riwayat karyawan tetap menunjuk baris yang benar. Kode master tidak dapat diubah dan
   penghapusan bersifat *soft delete* dengan penjagaan pemakaian.
 - **Katalog referensi** menggantikan `konstanta`. Kode item (mis. `pkwt`,
   `monthly`, `resign`) adalah nilai yang disimpan di tabel karyawan/kontrak;

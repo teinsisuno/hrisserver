@@ -68,7 +68,7 @@ pada sesi 26 November 2026, dengan bahan pembanding `docs/aplikasi-lama-hris-gos
                    │
                    │  satu koneksi  (*sql.DB / *gorm.DB)
                    ▼
-        satu database MySQL: hris
+        satu database PostgreSQL: hris
         ├── tabel CORE          (tanpa prefix)
         │   employees, pay_periods, att_prepares, employee_overtime, employee_pph, …
         └── tabel SUPERVISOR    (prefix sup_)
@@ -94,7 +94,7 @@ Karena database tidak lagi menahan apa pun, pemisahan ditegakkan di kode dan diu
 Whitelist bacaan Core disimpan di `internal/engine/supervisor/whitelist.go` — satu tempat,
 mudah diperiksa.
 
-> Opsi hardening (belum dipakai): memberi user MySQL kedua khusus supervisor dengan `SELECT`
+> Opsi hardening (belum dipakai): memberi user PostgreSQL kedua khusus supervisor dengan `SELECT`
 > pada tabel Core. Dicatat sebagai rencana cadangan bila kelak butuh jaminan di level database,
 > bukan di level kode.
 
@@ -389,7 +389,7 @@ D:\hrisserver\
 │   │   ├── config/
 │   │   │   └── config.go         # BRANCH_ID, CORE_DSN, SUPERVISOR_DSN, WEB_DIR, STORAGE_*
 │   │   ├── db/
-│   │   │   └── db.go             # satu pool koneksi MySQL (satu DSN)
+│   │   │   └── db.go             # satu pool koneksi PostgreSQL (satu DSN)
 │   │   ├── engine/
 │   │   │   ├── engine.go         # konstanta Engine, Context, From(ctx)
 │   │   │   ├── core/             # core.Deps{DB, Cfg, Auth}, kebijakan cabang

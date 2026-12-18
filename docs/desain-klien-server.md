@@ -119,7 +119,7 @@ dan aplikasi harus bisa memperbarui dirinya dari server updater milik sendiri.
 
 | Opsi | Putusan |
 |---|---|
-| **Satu dialek: PostgreSQL untuk semua lingkungan** (server, klien, pengembangan) — driver `pgx`, 21 migrasi ditulis ulang, data MySQL lama dipindahkan sekali jalan | **Dipilih** |
+| **Satu dialek: PostgreSQL untuk semua lingkungan** (server, klien, pengembangan) — driver `pgx`, 19 migrasi ditulis ulang, data MySQL lama dipindahkan sekali jalan | **Dipilih** |
 | Dukungan ganda MySQL + PostgreSQL | Ditolak: dua dialek SQL di seluruh modul dan dua jalur uji, padahal PostgreSQL tertanam wajib |
 
 PostgreSQL tertanam dijalankan dari **binary resmi PostgreSQL** yang ikut dalam bundel
@@ -209,7 +209,7 @@ hris migrate    # (dipertahankan) migrasi manual; kedua mode juga menjalankan mi
 
 - Driver `github.com/jackc/pgx/v5` (lewat `database/sql` stdlib). `internal/db` membuka
   pool ke PostgreSQL tertanam atau DSN eksternal.
-- 21 file migrasi di `scripts/db/` ditulis ulang ke dialek PostgreSQL (tipe, boolean,
+- 19 file migrasi di `scripts/db/` ditulis ulang ke dialek PostgreSQL (tipe, boolean,
   `GENERATED ... AS IDENTITY` atau ID aplikasi §5.3, index, partial index, tanpa
   `ENGINE=InnoDB`/`UNSIGNED`/`ON UPDATE CURRENT_TIMESTAMP` — pakai trigger `updated_at`).
   File `0010_import_legacy.sql` yang memakai `CREATE TABLE ... LIKE hris_go.*` tidak bisa
@@ -703,7 +703,7 @@ sebelum di atasnya dibangun sync. Setiap fase punya bukti uji.
 
 | Fase | Isi | Kriteria selesai |
 |---|---|---|
-| **P0 Migrasi PostgreSQL** | Ganti driver ke `pgx`, tulis ulang 21 migrasi & seluruh query modul, `cmd/mysql2pg` untuk data lama, perbarui tes/skrip verifikasi | Semua tes Go lulus di PostgreSQL; smoke API/UI F0–F4 lulus; data MySQL lama (7 akun + master yang ada) pindah utuh dengan ID & hash sama; tidak ada sisa sintaks MySQL |
+| **P0 Migrasi PostgreSQL** | Ganti driver ke `pgx`, tulis ulang 19 migrasi & seluruh query modul, `cmd/mysql2pg` untuk data lama, perbarui tes/skrip verifikasi | Semua tes Go lulus di PostgreSQL; smoke API/UI F0–F4 lulus; data MySQL lama (7 akun + master yang ada) pindah utuh dengan ID & hash sama; tidak ada sisa sintaks MySQL |
 | **P1 PostgreSQL tertanam & satu binary** | Runtime PG tertanam (start/stop/migrasi otomatis, listen lokal), subperintah `server`/`client`, konfigurasi mode, folder data, jendela WebView klien, server headless | Windows/Linux: installer/dev start kedua mode; server berjalan tanpa jendela dan melayani web; klien membuka UI di jendela WebView dengan PG lokal; tanpa MySQL/Postgres eksternal terpasang |
 | **P2 Fondasi sync & pairing** | Skema `sync_*`, ID global node_id, kolom `rev` + trigger + outbox/changelog, TLS + pairing + node_id, bootstrap snapshot, kebijakan tabel + RBAC push | Klien pair ke server → dapat node_id unik & snapshot; ID buatan klien & server tidak bentrok (tes dua instance PG tertanam); push/pull batch dasar untuk satu tabel uji; aktor tanpa izin ditolak server; data core & sup_* tersinkron |
 | **P3 Sinkron penuh** | Semua tabel tersinkron + kebijakan RBAC per tabel + urutan dependensi, grup transaksi atomik, delete/tombstone, penanganan kunci unik bentrok (D14), blob berkas, jadwal + tombol sinkron, status sinkron UI, penolakan/retry | Skenario offline penuh (buat/ubah/hapus di klien, lalu online) tersinkron ke server & klien lain; grup multi-baris diterapkan utuh (tidak pernah separuh); record dengan kunci bentrok ditolak di klien asal dan bisa diperbaiki lalu terkirim; berkas ikut; tombol & jadwal bekerja; tes tabel↔kebijakan memastikan tak ada tabel terlewat |

@@ -753,3 +753,32 @@ Screenshot: `docs/screenshots/employee-daftar-karyawan.png`,
 | Papan penempatan tidak punya kolom "lepas" | Penempatan pertama hanya menempatkan; pelepasan/pemindahan ada di item 2 |
 | `no_urut` tidak dipakai | Seluruh data lama NULL; urutan memakai kolom tabel |
 | Status kontrak di daftar diturunkan dari tanggal | Kolom lama sudah basi (25 kontrak `active` yang lewat `end_date`) |
+
+---
+
+## 16. P0 — Migrasi PostgreSQL (18 Desember 2026)
+
+Perubahan: driver `pgx/v5`, seluruh query modul core/schedule/reference/pagesetting/setting/dashboard/IAM/karyawan di-port ke SQL PostgreSQL, 19 file migrasi `scripts/db/*.sql` ditulis ulang sebagai baseline PostgreSQL murni (0010 diganti `0005_legacy_tables.sql`), runner `internal/migrate`, harness `internal/testdb`, uji integrasi HTTP `internal/integration`, alat `cmd/mysql2pg`, dan pagar dialek `internal/db/dialect_test.go`.
+
+Lingkungan eksekusi: Go 1.27.1 di mesin pengembangan tanpa server PostgreSQL maupun MySQL (`psql`, `mysql`, `docker` tidak tersedia). Karena itu:
+
+| Bukti | Hasil |
+|---|---|
+| `go test ./...` (tanpa `TEST_DATABASE_DSN`) | Lulus — seluruh uji unit; uji `internal/testdb` & `internal/integration` ter-skip dengan pesan `TEST_DATABASE_DSN tidak diisi` |
+| `TestNoMySQLDialectInServerCode`, `TestMigrationsArePostgreSQL` | Lulus — tidak ada sisa pola MySQL di kode server maupun file migrasi |
+| `go build ./cmd/server`, `go vet ./...` | Lulus |
+| Uji integrasi terhadap PostgreSQL nyata (migrasi 19 file, seed, CRUD tiap modul, ILIKE, JSONB, boolean, error 23505) | **Belum dijalankan** — butuh `TEST_DATABASE_DSN` ke PostgreSQL kosong |
+| `cmd/mysql2pg --confirm` + `--verify-only` atas data `hris` lama | **Belum dijalankan** — butuh server MySQL sumber & PostgreSQL target |
+| Smoke API `scripts/verify/*-smoke.ps1` terhadap server PostgreSQL hasil salinan | **Belum dijalankan** — menunggu dua baris di atas |
+
+Langkah berikutnya di mesin yang memiliki PostgreSQL + MySQL:
+
+```powershell
+cd api
+$env:TEST_DATABASE_DSN = 'postgres://user:pass@127.0.0.1:5432/hris_test?sslmode=disable'
+go test ./... -count=1
+go run ./cmd/migrate
+go run ./cmd/mysql2pg --confirm
+go run ./cmd/mysql2pg --verify-only     # harus MATCH semua tabel + users_checksum
+# jalankan server, lalu smoke API F0–F4
+```
