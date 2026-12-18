@@ -28,7 +28,7 @@ func TestItemColors(t *testing.T) {
 
 func TestStatusClauseReferenceAlias(t *testing.T) {
 	got, ok := statusClause("i", "active")
-	if !ok || got != " AND i.is_active = 1" {
+	if !ok || got != " AND i.is_active = TRUE" {
 		t.Fatalf("status aktif salah: %q", got)
 	}
 	if _, ok := statusClause("i", "lain"); ok {

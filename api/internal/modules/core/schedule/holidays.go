@@ -35,23 +35,23 @@ type holidayRow struct {
 }
 
 type holidayPayload struct {
-	Date          *string `json:"date"`
-	Name          *string `json:"name"`
-	Description   *string `json:"description"`
-	Type          *string `json:"type"`
-	IsNational    *bool   `json:"is_national_holiday"`
-	IsCompany     *bool   `json:"is_company_holiday"`
-	IsActive      *bool   `json:"is_active"`
+	Date        *string `json:"date"`
+	Name        *string `json:"name"`
+	Description *string `json:"description"`
+	Type        *string `json:"type"`
+	IsNational  *bool   `json:"is_national_holiday"`
+	IsCompany   *bool   `json:"is_company_holiday"`
+	IsActive    *bool   `json:"is_active"`
 }
 
 type holidayInput struct {
-	Date       time.Time
-	Name       string
+	Date        time.Time
+	Name        string
 	Description *string
-	Type       string
-	IsNational bool
-	IsCompany  bool
-	IsActive   bool
+	Type        string
+	IsNational  bool
+	IsCompany   bool
+	IsActive    bool
 }
 
 const holidaySelect = `SELECT h.id, h.uuid, h.calendar_id, h.date, h.name, h.description,
@@ -63,7 +63,7 @@ const holidaySelect = `SELECT h.id, h.uuid, h.calendar_id, h.date, h.name, h.des
 func (h *handler) readHoliday(ctx context.Context, calendarID, id int64) (*holidayRow, error) {
 	row := &holidayRow{}
 	err := h.deps.DB.QueryRowContext(ctx, holidaySelect+
-		` WHERE h.id = ? AND h.calendar_id = ? AND h.deleted_at IS NULL`, id, calendarID).
+		` WHERE h.id = $1 AND h.calendar_id = $2 AND h.deleted_at IS NULL`, id, calendarID).
 		Scan(&row.ID, &row.UUID, &row.CalendarID, &row.Date, &row.Name, &row.Description,
 			&row.Type, &row.IsNational, &row.IsCompany, &row.IsActive, &row.CreatedAt,
 			&row.UpdatedAt, &row.UpdatedBy, &row.UpdatedByName)
@@ -129,12 +129,11 @@ func (h *handler) listHolidays(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	where := `h.calendar_id = ? AND h.deleted_at IS NULL` + status
+	where := `h.calendar_id = $1 AND h.deleted_at IS NULL` + status
 	args := []any{calendar.ID}
 	if search != "" {
-		where += ` AND (h.name LIKE ? OR h.description LIKE ?)`
-		pattern := likePattern(search)
-		args = append(args, pattern, pattern)
+		mark := argMark(&args, likePattern(search))
+		where += ` AND (h.name ILIKE ` + mark + ` OR h.description ILIKE ` + mark + `)`
 	}
 
 	rows, err := h.deps.DB.QueryContext(r.Context(), holidaySelect+` WHERE `+where+
@@ -238,11 +237,10 @@ func (h *handler) validateHoliday(ctx context.Context, raw holidayPayload, calen
 	if in.Name != "" && len(fields) == 0 {
 		var used int
 		query := `SELECT COUNT(*) FROM holidays
-			WHERE calendar_id = ? AND date = ? AND name = ? AND deleted_at IS NULL`
+			WHERE calendar_id = $1 AND date = $2 AND name = $3 AND deleted_at IS NULL`
 		args := []any{calendar.ID, in.Date.Format("2006-01-02"), in.Name}
 		if existing != nil {
-			query += ` AND id <> ?`
-			args = append(args, existing.ID)
+			query += ` AND id <> ` + argMark(&args, existing.ID)
 		}
 		if err := h.deps.DB.QueryRowContext(ctx, query, args...).Scan(&used); err != nil {
 			return in, nil, err
@@ -289,17 +287,17 @@ func (h *handler) createHoliday(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO holidays
+	var id int64
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO holidays
 		(uuid, calendar_id, date, name, description, type,
 		 is_national_holiday, is_company_holiday, is_active, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 		calendar.ID, in.Date.Format("2006-01-02"), in.Name, in.Description, in.Type,
-		in.IsNational, in.IsCompany, in.IsActive, actorID(r), actorID(r))
+		in.IsNational, in.IsCompany, in.IsActive, actorID(r), actorID(r)).Scan(&id)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan hari libur.")
 		return
 	}
-	id, _ := result.LastInsertId()
 	if err := h.record(r, tx, "create", "holiday", id, nil, in); err != nil {
 		h.fail(w, err, "Gagal mencatat audit hari libur.")
 		return
@@ -363,9 +361,9 @@ func (h *handler) updateHoliday(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(), `UPDATE holidays SET
-		date = ?, name = ?, description = ?, type = ?, is_national_holiday = ?,
-		is_company_holiday = ?, is_active = ?, updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND calendar_id = ? AND deleted_at IS NULL`,
+		date = $1, name = $2, description = $3, type = $4, is_national_holiday = $5,
+		is_company_holiday = $6, is_active = $7, updated_by = $8, updated_at = NOW()
+		WHERE id = $9 AND calendar_id = $10 AND deleted_at IS NULL`,
 		in.Date.Format("2006-01-02"), in.Name, in.Description, in.Type, in.IsNational,
 		in.IsCompany, in.IsActive, actorID(r), id, calendar.ID); err != nil {
 		h.fail(w, err, "Gagal menyimpan hari libur.")
@@ -415,8 +413,8 @@ func (h *handler) deleteHoliday(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE holidays SET deleted_at = NOW(), is_active = 0, updated_by = ?, updated_at = NOW()
-		 WHERE id = ? AND calendar_id = ?`, actorID(r), id, calendar.ID); err != nil {
+		`UPDATE holidays SET deleted_at = NOW(), is_active = FALSE, updated_by = $1, updated_at = NOW()
+		 WHERE id = $2 AND calendar_id = $3`, actorID(r), id, calendar.ID); err != nil {
 		h.fail(w, err, "Gagal menghapus hari libur.")
 		return
 	}

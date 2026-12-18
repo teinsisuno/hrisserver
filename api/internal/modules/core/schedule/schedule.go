@@ -22,6 +22,12 @@ import (
 	"github.com/hris-majalengka/api/internal/httpx"
 )
 
+// argMark menambah argumen ke args dan mengembalikan placeholder PostgreSQL-nya.
+func argMark(args *[]any, v any) string {
+	*args = append(*args, v)
+	return "$" + strconv.Itoa(len(*args))
+}
+
 type handler struct {
 	deps *core.Deps
 }
@@ -129,9 +135,9 @@ func statusClause(alias, raw string) (string, bool) {
 	case "":
 		return "", true
 	case "active":
-		return " AND " + alias + ".is_active = 1", true
+		return " AND " + alias + ".is_active = TRUE", true
 	case "inactive":
-		return " AND " + alias + ".is_active = 0", true
+		return " AND " + alias + ".is_active = FALSE", true
 	default:
 		return "", false
 	}
@@ -150,4 +156,3 @@ func nullTime(value sql.NullTime, loc *time.Location) any {
 	}
 	return value.Time.In(loc).Format("2006-01-02 15:04")
 }
-

@@ -105,9 +105,9 @@ func statusClause(alias, raw string) (string, bool) {
 	case "":
 		return "", true
 	case "active":
-		return " AND " + alias + ".is_active = 1", true
+		return " AND " + alias + ".is_active = TRUE", true
 	case "inactive":
-		return " AND " + alias + ".is_active = 0", true
+		return " AND " + alias + ".is_active = FALSE", true
 	default:
 		return "", false
 	}
@@ -118,6 +118,12 @@ func nullString(value sql.NullString) any {
 		return nil
 	}
 	return value.String
+}
+
+// argMark menambah argumen ke args dan mengembalikan placeholder PostgreSQL-nya.
+func argMark(args *[]any, v any) string {
+	*args = append(*args, v)
+	return "$" + strconv.Itoa(len(*args))
 }
 
 func nullTime(value sql.NullTime, loc *time.Location) any {
@@ -219,7 +225,7 @@ const itemSelect = `SELECT i.id, i.group_code, i.code, i.label, i.description, i
 
 func (h *handler) readItem(ctx context.Context, id int64) (*itemRow, error) {
 	row := &itemRow{}
-	err := h.deps.DB.QueryRowContext(ctx, itemSelect+` WHERE i.id = ? AND i.deleted_at IS NULL`, id).
+	err := h.deps.DB.QueryRowContext(ctx, itemSelect+` WHERE i.id = $1 AND i.deleted_at IS NULL`, id).
 		Scan(&row.ID, &row.GroupCode, &row.Code, &row.Label, &row.Description, &row.Color,
 			&row.SortOrder, &row.IsActive, &row.CreatedAt, &row.UpdatedAt, &row.UpdatedBy,
 			&row.UpdatedByName)
@@ -257,7 +263,7 @@ func (h *handler) listItems(w http.ResponseWriter, r *http.Request) {
 	}
 	var groupCount int
 	if err := h.deps.DB.QueryRowContext(r.Context(),
-		`SELECT COUNT(*) FROM reference_groups WHERE code = ?`, group).Scan(&groupCount); err != nil {
+		`SELECT COUNT(*) FROM reference_groups WHERE code = $1`, group).Scan(&groupCount); err != nil {
 		h.fail(w, err, "Gagal memeriksa grup referensi.")
 		return
 	}
@@ -277,12 +283,11 @@ func (h *handler) listItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	where := `i.group_code = ? AND i.deleted_at IS NULL` + status
+	where := `i.group_code = $1 AND i.deleted_at IS NULL` + status
 	args := []any{group}
 	if search != "" {
-		where += ` AND (i.code LIKE ? OR i.label LIKE ?)`
-		pattern := likePattern(search)
-		args = append(args, pattern, pattern)
+		mark := argMark(&args, likePattern(search))
+		where += ` AND (i.code ILIKE ` + mark + ` OR i.label ILIKE ` + mark + `)`
 	}
 
 	rows, err := h.deps.DB.QueryContext(r.Context(), itemSelect+` WHERE `+where+
@@ -314,7 +319,7 @@ func (h *handler) listItems(w http.ResponseWriter, r *http.Request) {
 func (h *handler) groupExists(ctx context.Context, code string) (bool, error) {
 	var count int
 	err := h.deps.DB.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM reference_groups WHERE code = ?`, code).Scan(&count)
+		`SELECT COUNT(*) FROM reference_groups WHERE code = $1`, code).Scan(&count)
 	return count > 0, err
 }
 
@@ -418,11 +423,10 @@ func (h *handler) validateItem(ctx context.Context, raw itemPayload, existing *i
 	if in.GroupCode != "" && in.Code != "" && len(fields) == 0 {
 		var used int
 		query := `SELECT COUNT(*) FROM reference_items
-			WHERE group_code = ? AND code = ? AND deleted_at IS NULL`
+			WHERE group_code = $1 AND code = $2 AND deleted_at IS NULL`
 		args := []any{in.GroupCode, in.Code}
 		if existing != nil {
-			query += ` AND id <> ?`
-			args = append(args, existing.ID)
+			query += ` AND id <> ` + argMark(&args, existing.ID)
 		}
 		if err := h.deps.DB.QueryRowContext(ctx, query, args...).Scan(&used); err != nil {
 			return in, nil, err
@@ -460,16 +464,16 @@ func (h *handler) createItem(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO reference_items
+	var id int64
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO reference_items
 		(group_code, code, label, description, color, sort_order, is_active, created_by, updated_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
 		in.GroupCode, in.Code, in.Label, in.Description, in.Color, in.SortOrder, in.IsActive,
-		actorID(r), actorID(r))
+		actorID(r), actorID(r)).Scan(&id)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan referensi.")
 		return
 	}
-	id, _ := result.LastInsertId()
 	if err := h.record(r, tx, "create", id, nil, in); err != nil {
 		h.fail(w, err, "Gagal mencatat audit referensi.")
 		return
@@ -525,9 +529,9 @@ func (h *handler) updateItem(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(r.Context(), `UPDATE reference_items SET
-		label = ?, description = ?, color = ?, sort_order = ?, is_active = ?,
-		updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND deleted_at IS NULL`,
+		label = $1, description = $2, color = $3, sort_order = $4, is_active = $5,
+		updated_by = $6, updated_at = NOW()
+		WHERE id = $7 AND deleted_at IS NULL`,
 		in.Label, in.Description, in.Color, in.SortOrder, in.IsActive, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menyimpan referensi.")
 		return
@@ -588,7 +592,7 @@ func (h *handler) usageCount(ctx context.Context, group, code string) (int, erro
 			continue
 		}
 		var count int
-		query := fmt.Sprintf("SELECT COUNT(*) FROM `%s` WHERE `%s` = ?", item.table, item.column)
+		query := fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE %s = $1", item.table, item.column)
 		if err := h.deps.DB.QueryRowContext(ctx, query, code).Scan(&count); err != nil {
 			return 0, err
 		}
@@ -600,7 +604,7 @@ func (h *handler) usageCount(ctx context.Context, group, code string) (int, erro
 func (h *handler) columnExists(ctx context.Context, table, column string) (bool, error) {
 	var count int
 	err := h.deps.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?`,
+		WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2`,
 		table, column).Scan(&count)
 	return count > 0, err
 }
@@ -639,8 +643,8 @@ func (h *handler) deleteItem(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE reference_items SET deleted_at = NOW(), is_active = 0, updated_by = ?, updated_at = NOW()
-		 WHERE id = ?`, actorID(r), id); err != nil {
+		`UPDATE reference_items SET deleted_at = NOW(), is_active = FALSE, updated_by = $1, updated_at = NOW()
+		 WHERE id = $2`, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menghapus referensi.")
 		return
 	}

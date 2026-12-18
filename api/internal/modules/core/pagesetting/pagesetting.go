@@ -106,7 +106,7 @@ func (h *handler) dto(row *pageSetting, key string) httpx.H {
 
 func (h *handler) read(ctx context.Context, key string) (*pageSetting, error) {
 	row := &pageSetting{}
-	err := h.deps.DB.QueryRowContext(ctx, pageSettingSelect+` WHERE ps.page_key = ?`, key).
+	err := h.deps.DB.QueryRowContext(ctx, pageSettingSelect+` WHERE ps.page_key = $1`, key).
 		Scan(&row.Key, &row.Settings, &row.UpdatedAt, &row.UpdatedBy, &row.ByName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -196,7 +196,7 @@ func (h *handler) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := h.deps.DB.ExecContext(r.Context(),
-		`DELETE FROM page_settings WHERE page_key = ?`, key); err != nil {
+		`DELETE FROM page_settings WHERE page_key = $1`, key); err != nil {
 		h.fail(w, err, "Gagal menghapus pengaturan halaman.")
 		return
 	}
@@ -227,17 +227,17 @@ func (h *handler) upsert(ctx context.Context, key string, settings json.RawMessa
 	defer func() { _ = tx.Rollback() }()
 
 	var id int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM page_settings WHERE page_key = ? FOR UPDATE`, key).Scan(&id)
+	err = tx.QueryRowContext(ctx, `SELECT id FROM page_settings WHERE page_key = $1 FOR UPDATE`, key).Scan(&id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		_, err = tx.ExecContext(ctx,
-			`INSERT INTO page_settings (page_key, settings, updated_by) VALUES (?, ?, ?)`,
+			`INSERT INTO page_settings (page_key, settings, updated_by) VALUES ($1, $2::jsonb, $3)`,
 			key, string(settings), actorFrom(ctx))
 	case err != nil:
 		return err
 	default:
 		_, err = tx.ExecContext(ctx,
-			`UPDATE page_settings SET settings = ?, updated_by = ?, updated_at = NOW() WHERE id = ?`,
+			`UPDATE page_settings SET settings = $1::jsonb, updated_by = $2, updated_at = NOW() WHERE id = $3`,
 			string(settings), actorFrom(ctx), id)
 	}
 	if err != nil {

@@ -67,7 +67,7 @@ const calendarSelect = `SELECT c.id, c.uuid, c.code, c.name, c.year, c.descripti
 func (h *handler) readCalendar(ctx context.Context, id int64) (*calendarRow, error) {
 	row := &calendarRow{}
 	var weekend, halfDay []byte
-	err := h.deps.DB.QueryRowContext(ctx, calendarSelect+` WHERE c.id = ? AND c.deleted_at IS NULL`, id).
+	err := h.deps.DB.QueryRowContext(ctx, calendarSelect+` WHERE c.id = $1 AND c.deleted_at IS NULL`, id).
 		Scan(&row.ID, &row.UUID, &row.Code, &row.Name, &row.Year, &row.Description, &weekend,
 			&halfDay, &row.IsDefault, &row.IsActive, &row.CreatedAt, &row.UpdatedAt, &row.UpdatedBy,
 			&row.UpdatedByName, &row.HolidayCount)
@@ -134,13 +134,11 @@ func (h *handler) listCalendars(w http.ResponseWriter, r *http.Request) {
 			httpx.FieldError(w, map[string]string{"year": "Tahun harus 2000–2100."})
 			return
 		}
-		where += ` AND c.year = ?`
-		args = append(args, year)
+		where += ` AND c.year = ` + argMark(&args, year)
 	}
 	if search != "" {
-		where += ` AND (c.code LIKE ? OR c.name LIKE ?)`
-		pattern := likePattern(search)
-		args = append(args, pattern, pattern)
+		mark := argMark(&args, likePattern(search))
+		where += ` AND (c.code ILIKE ` + mark + ` OR c.name ILIKE ` + mark + `)`
 	}
 
 	var total int
@@ -150,9 +148,11 @@ func (h *handler) listCalendars(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	limit := argMark(&args, page.PerPage)
+	offset := argMark(&args, page.Offset)
 	rows, err := h.deps.DB.QueryContext(r.Context(), calendarSelect+` WHERE `+where+
-		` ORDER BY c.year DESC, c.is_default DESC, c.code, c.id LIMIT ? OFFSET ?`,
-		append(args, page.PerPage, page.Offset)...)
+		` ORDER BY c.year DESC, c.is_default DESC, c.code, c.id LIMIT `+limit+` OFFSET `+offset,
+		args...)
 	if err != nil {
 		h.fail(w, err, "Gagal memuat kalender.")
 		return
@@ -331,11 +331,10 @@ func (h *handler) validateCalendar(ctx context.Context, raw calendarPayload, exi
 
 	if in.Code != "" && len(fields) == 0 {
 		var used int
-		query := `SELECT COUNT(*) FROM work_calendars WHERE code = ? AND deleted_at IS NULL`
+		query := `SELECT COUNT(*) FROM work_calendars WHERE code = $1 AND deleted_at IS NULL`
 		args := []any{in.Code}
 		if existing != nil {
-			query += ` AND id <> ?`
-			args = append(args, existing.ID)
+			query += ` AND id <> ` + argMark(&args, existing.ID)
 		}
 		if err := h.deps.DB.QueryRowContext(ctx, query, args...).Scan(&used); err != nil {
 			return in, nil, err
@@ -376,7 +375,7 @@ func (h *handler) createCalendar(w http.ResponseWriter, r *http.Request) {
 	var active int
 	if err := tx.QueryRowContext(r.Context(),
 		`SELECT COUNT(*) FROM work_calendars
-		 WHERE year = ? AND is_active = 1 AND deleted_at IS NULL`, in.Year).Scan(&active); err != nil {
+		 WHERE year = $1 AND is_active = TRUE AND deleted_at IS NULL`, in.Year).Scan(&active); err != nil {
 		h.fail(w, err, "Gagal memeriksa kalender aktif.")
 		return
 	}
@@ -385,8 +384,8 @@ func (h *handler) createCalendar(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.IsDefault {
 		if _, err := tx.ExecContext(r.Context(),
-			`UPDATE work_calendars SET is_default = 0
-			 WHERE year = ? AND is_default = 1 AND deleted_at IS NULL`, in.Year); err != nil {
+			`UPDATE work_calendars SET is_default = FALSE
+			 WHERE year = $1 AND is_default = TRUE AND deleted_at IS NULL`, in.Year); err != nil {
 			h.fail(w, err, "Gagal mengatur kalender utama.")
 			return
 		}
@@ -394,16 +393,16 @@ func (h *handler) createCalendar(w http.ResponseWriter, r *http.Request) {
 
 	weekend, _ := json.Marshal(in.WeekendDays)
 	halfDay, _ := json.Marshal(in.HalfDayDays)
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO work_calendars
+	var id int64
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO work_calendars
 		(uuid, code, name, year, description, weekend_days, half_day_days, is_default, is_active, created_by, updated_by)
-		VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, $9, $10) RETURNING id`,
 		in.Code, in.Name, in.Year, in.Description, string(weekend), string(halfDay),
-		in.IsDefault, in.IsActive, actorID(r), actorID(r))
+		in.IsDefault, in.IsActive, actorID(r), actorID(r)).Scan(&id)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan kalender.")
 		return
 	}
-	id, _ := result.LastInsertId()
 	if err := h.record(r, tx, "create", "work_calendar", id, nil, in); err != nil {
 		h.fail(w, err, "Gagal mencatat audit kalender.")
 		return
@@ -460,8 +459,8 @@ func (h *handler) updateCalendar(w http.ResponseWriter, r *http.Request) {
 
 	if in.IsDefault {
 		if _, err := tx.ExecContext(r.Context(),
-			`UPDATE work_calendars SET is_default = 0
-			 WHERE year = ? AND id <> ? AND is_default = 1 AND deleted_at IS NULL`,
+			`UPDATE work_calendars SET is_default = FALSE
+			 WHERE year = $1 AND id <> $2 AND is_default = TRUE AND deleted_at IS NULL`,
 			existing.Year, id); err != nil {
 			h.fail(w, err, "Gagal mengatur kalender utama.")
 			return
@@ -471,9 +470,9 @@ func (h *handler) updateCalendar(w http.ResponseWriter, r *http.Request) {
 	weekend, _ := json.Marshal(in.WeekendDays)
 	halfDay, _ := json.Marshal(in.HalfDayDays)
 	if _, err := tx.ExecContext(r.Context(), `UPDATE work_calendars SET
-		name = ?, description = ?, weekend_days = ?, half_day_days = ?, is_default = ?, is_active = ?,
-		updated_by = ?, updated_at = NOW()
-		WHERE id = ? AND deleted_at IS NULL`,
+		name = $1, description = $2, weekend_days = $3::jsonb, half_day_days = $4::jsonb, is_default = $5, is_active = $6,
+		updated_by = $7, updated_at = NOW()
+		WHERE id = $8 AND deleted_at IS NULL`,
 		in.Name, in.Description, string(weekend), string(halfDay), in.IsDefault, in.IsActive,
 		actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menyimpan kalender.")
@@ -503,15 +502,18 @@ func (h *handler) updateCalendar(w http.ResponseWriter, r *http.Request) {
 func (h *handler) ensureDefault(ctx context.Context, tx *sql.Tx, year int) error {
 	var primary int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM work_calendars
-		WHERE year = ? AND is_default = 1 AND is_active = 1 AND deleted_at IS NULL`, year).Scan(&primary); err != nil {
+		WHERE year = $1 AND is_default = TRUE AND is_active = TRUE AND deleted_at IS NULL`, year).Scan(&primary); err != nil {
 		return err
 	}
 	if primary > 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE work_calendars SET is_default = 1
-		WHERE year = ? AND is_active = 1 AND deleted_at IS NULL
-		ORDER BY code, id LIMIT 1`, year)
+	_, err := tx.ExecContext(ctx, `UPDATE work_calendars SET is_default = TRUE
+		WHERE id = (
+			SELECT id FROM work_calendars
+			WHERE year = $1 AND is_active = TRUE AND deleted_at IS NULL
+			ORDER BY code, id LIMIT 1
+		)`, year)
 	return err
 }
 
@@ -543,8 +545,8 @@ func (h *handler) deleteCalendar(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(r.Context(),
-		`UPDATE work_calendars SET deleted_at = NOW(), is_active = 0, is_default = 0,
-		 updated_by = ?, updated_at = NOW() WHERE id = ?`, actorID(r), id); err != nil {
+		`UPDATE work_calendars SET deleted_at = NOW(), is_active = FALSE, is_default = FALSE,
+		 updated_by = $1, updated_at = NOW() WHERE id = $2`, actorID(r), id); err != nil {
 		h.fail(w, err, "Gagal menghapus kalender.")
 		return
 	}
