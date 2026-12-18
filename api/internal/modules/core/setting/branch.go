@@ -168,14 +168,16 @@ func (h *handler) updateBranch(w http.ResponseWriter, r *http.Request) {
 	sets := make([]string, 0, len(cols)+2)
 	args := make([]any, 0, len(cols)+3)
 	for _, col := range cols {
-		sets = append(sets, col.Name+" = ?")
 		args = append(args, col.Value)
+		sets = append(sets, fmt.Sprintf("%s = $%d", col.Name, len(args)))
 	}
-	sets = append(sets, "updated_by = ?", "updated_at = NOW()")
-	args = append(args, actor(r), h.deps.Cfg.BranchID)
+	args = append(args, actor(r))
+	sets = append(sets, fmt.Sprintf("updated_by = $%d", len(args)), "updated_at = NOW()")
+	args = append(args, h.deps.Cfg.BranchID)
+	codeMark := fmt.Sprintf("$%d", len(args))
 
 	if _, err := h.deps.DB.ExecContext(r.Context(),
-		`UPDATE branch SET `+strings.Join(sets, ", ")+` WHERE code = ?`, args...); err != nil {
+		`UPDATE branch SET `+strings.Join(sets, ", ")+` WHERE code = `+codeMark, args...); err != nil {
 		h.fail(w, err, "Gagal menyimpan profil cabang.")
 		return
 	}
@@ -327,7 +329,7 @@ func (h *handler) deleteSignature(w http.ResponseWriter, r *http.Request) {
 func (h *handler) replaceImage(w http.ResponseWriter, r *http.Request, column, stored string) {
 	previous, _ := h.readBranch(r.Context())
 	if _, err := h.deps.DB.ExecContext(r.Context(),
-		`UPDATE branch SET `+column+` = ?, updated_by = ?, updated_at = NOW() WHERE code = ?`,
+		`UPDATE branch SET `+column+` = $1, updated_by = $2, updated_at = NOW() WHERE code = $3`,
 		stored, actor(r), h.deps.Cfg.BranchID); err != nil {
 		h.removeStoredFile(stored)
 		h.fail(w, err, "Gagal menyimpan gambar.")
@@ -354,7 +356,7 @@ func (h *handler) clearImage(w http.ResponseWriter, r *http.Request, column stri
 	}
 	if current := read(previous); current != "" {
 		if _, err := h.deps.DB.ExecContext(r.Context(),
-			`UPDATE branch SET `+column+` = NULL, updated_by = ?, updated_at = NOW() WHERE code = ?`,
+			`UPDATE branch SET `+column+` = NULL, updated_by = $1, updated_at = NOW() WHERE code = $2`,
 			actor(r), h.deps.Cfg.BranchID); err != nil {
 			h.fail(w, err, "Gagal menghapus gambar.")
 			return
