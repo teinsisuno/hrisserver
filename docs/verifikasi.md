@@ -782,3 +782,29 @@ go run ./cmd/mysql2pg --confirm
 go run ./cmd/mysql2pg --verify-only     # harus MATCH semua tabel + users_checksum
 # jalankan server, lalu smoke API F0–F4
 ```
+
+---
+
+## 17. P1 — PostgreSQL Tertanam & Binary Dua Mode (18 Desember 2026)
+
+Yang dikerjakan: `internal/pgrt` (PostgreSQL 17.5.0 tertanam via `fergusstrange/embedded-postgres`, `listen_addresses=127.0.0.1`, initdb UTF8), `internal/instancelock` (klien tunggal per komputer + deteksi lock stale), `internal/desktop` (Windows `jchv/go-webview2` CGO-free; Linux `webview_go` saat CGO atau `xdg-open`), `internal/app` (PG → migrasi → HTTP → jendela, shutdown bersih), `cmd/hris` (`server|client|migrate`) dan `cmd/server` sebagai alias server. `config` mendapat `DATA_DIR`, `PG_EMBEDDED`, `PG_PORT`, `PG_BINARIES_DIR`, `HTTP_ADDR`, `PG_*`.
+
+Lingkungan eksekusi: Windows 10 amd64, Go 1.27.1, `CGO_ENABLED=0`, Node 24.21.0; jaringan ke `repo1.maven.org` tersedia sehingga binary PostgreSQL tertanam diunduh dan dijalankan nyata.
+
+### Bukti yang dijalankan
+
+| Perintah | Hasil nyata |
+|---|---|
+| `cd api && go test ./... -count=1` | Lulus seluruh paket unit; uji gated tanpa `TEST_EMBEDDED_PG` ter-skip |
+| `cd api && go vet ./... && go build ./...` | Lulus |
+| `cd api && TEST_EMBEDDED_PG=1 go test ./internal/pgrt -v -count=1` | **PASS** — PostgreSQL tertanam start di 127.0.0.1 port bebas, `SHOW listen_addresses` = `127.0.0.1`, 19 migrasi P0 terpasang, `Stop` menutup port, `Start` kedua pada data dir sama memakai data lama, migrasi kedua 0 baru/19 dilewati |
+| `cd api && TEST_EMBEDDED_PG=1 go test ./internal/app -v -count=1` | **PASS** — `Run server` headless menyajikan `/api/v1/health` 200; `Run client` membuka URL `http://127.0.0.1:<port>` ke jendela (fake opener), lock `client.lock` ada saat jalan dan terhapus setelah stop; klien kedua dengan data dir sama membuka URL yang sama tanpa menyalakan PG; `MigrationsDir` salah → error, lock bersih, tidak membuka jendela |
+| `cd api && go test ./internal/config ./internal/instancelock ./internal/desktop -v` | **PASS** — alamat dengar server `0.0.0.0` vs klien loopback, validasi URL WebView, lock/health/stale/corrupt |
+| Validasi P0 terhadap PostgreSQL tertanam (uji `../internal/testdb` + `../internal/integration` dengan `TEST_DATABASE_DSN` dari `pgrt` sementara) | **PASS semua** — migrasi 19 file, seed fresh, IAM, organisasi, referensi/page setting/kalender, setting/dashboard, karyawan inti & sub-resource/ekspor. Dua bug uji ditemukan & diperbaiki: nama schema uji bentrok (ditambah counter atomik) dan payload kalender mengisi hari libur sekaligus setengah hari |
+
+### Belum terverifikasi di mesin ini
+
+- **Jendela WebView2 nyata (tampilan grafis)** tidak dapat diotomatisasi di lingkungan tanpa desktop interaktif; verifikasi manual: jalankan `hris.exe client` di Windows dan pastikan jendela HRIS terbuka ke halaman login.
+- **Build Linux** (`linux && cgo` dengan WebKitGTK2, serta fallback `xdg-open`) belum dikompilasi di mesin Windows ini.
+- **`cmd/mysql2pg` terhadap data MySQL nyata** belum dijalankan karena server MySQL tidak tersedia; baru uji unit konversi/irisan tabel.
+- Installer `.exe`/`install.sh` dan layanan OS (Windows service/systemd) adalah P5; updater adalah P6.

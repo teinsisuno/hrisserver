@@ -728,6 +728,10 @@ F0–F3 adalah gerbang: kalau pola di F3 belum nyaman, jangan lanjut ke F4.
 engine, login), dashboard, F1 (katalog izin, matriks 4 role, scope work base per user),
 F3 Data Master (work base, titik absen, bagian, jabatan, golongan gaji, katalog referensi),
 F4a Kalender & Hari Libur, dan **F4 Karyawan item 1 (Daftar Karyawan)** sudah dikerjakan.
+Selanjutnya **P0 migrasi MySQL→PostgreSQL** dan **P1 PostgreSQL tertanam & binary
+`hris server|client`** sudah dikerjakan (lihat
+[`desain-klien-server.md`](desain-klien-server.md) dan `verifikasi.md` §16–§17);
+uji integrasi P0 berjalan pada PostgreSQL tertanam yang dinyalakan `internal/pgrt`.
 Bukti ada di [`verifikasi.md`](verifikasi.md); keputusan IAM di
 [`catatan-desain-iam.md`](catatan-desain-iam.md); rencana & deviasi F3 di
 [`rencana-data-master.md`](rencana-data-master.md); rencana tujuh item karyawan di

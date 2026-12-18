@@ -41,8 +41,11 @@ kehilangan akses. Rincian: [`docs/catatan-desain-iam.md`](docs/catatan-desain-ia
 
 - Go 1.27+
 - Node.js 20+ dan npm
-- PostgreSQL 15+ (default `127.0.0.1:5432`); siapkan database mis. `hris` dan
-  `hris_test` (kosong, khusus uji integrasi)
+- PostgreSQL **tidak wajib dipasang**: kedua mode memakai PostgreSQL tertanam
+  (binary resmi PostgreSQL 17, diunduh otomatis dari Maven saat pertama kali
+  jalan atau disediakan lewat `PG_BINARIES_DIR`). PostgreSQL eksternal hanya
+  opsional untuk server (`PG_EMBEDDED=false`) atau uji integrasi
+  (`TEST_DATABASE_DSN`).
 - MySQL 8 hanya bila ingin memindahkan data dari aplikasi/database lama (`cmd/mysql2pg`)
 
 ## 1. Konfigurasi
@@ -56,16 +59,26 @@ Sesuaikan minimal:
 
 | Variabel | Keterangan |
 |---|---|
-| `DATABASE_DSN` | URL PostgreSQL database aplikasi, mis. `postgres://user:pass@127.0.0.1:5432/hris?sslmode=disable` |
+| `DATA_DIR` | Folder data per komputer (`pgdata/`, `pgcache/`, `pgruntime/`, `logs/`, `storage/`, `client.lock`). Kosong = `%ProgramData%\HRIS` (Windows) / `/var/lib/hris` (Linux); untuk dev arahkan ke folder yang bisa ditulis, mis. `../local/data` |
+| `PG_EMBEDDED` | `true` (default) = PostgreSQL tertanam. Mode klien selalu tertanam; `false` hanya untuk server dengan `DATABASE_DSN` |
+| `PG_PORT` | Port PostgreSQL tertanam (`0` = pilih port bebas di `127.0.0.1`) |
+| `PG_BINARIES_DIR` | Folder binary PostgreSQL siap pakai (bundle installer); kosong = unduh otomatis ke `pgcache/` |
+| `HTTP_ADDR` | Override alamat dengar HTTP. Kosong = server `0.0.0.0:APP_PORT`, klien `127.0.0.1:APP_PORT` |
+| `DATABASE_DSN` | Hanya untuk server eksternal `PG_EMBEDDED=false` atau uji dengan `TEST_DATABASE_DSN` |
 | `MYSQL_SOURCE_DSN` | DSN MySQL lama — hanya dipakai `cmd/mysql2pg` untuk memindahkan data |
-| `TEST_DATABASE_DSN` | URL PostgreSQL database kosong khusus uji integrasi (`go test`) |
+| `TEST_DATABASE_DSN` | URL PostgreSQL kosong khusus uji integrasi (`go test`) |
 | `BRANCH_ID` | Kode cabang; **harus sama** dengan `branch.code` |
 | `SESSION_SECRET` | String acak ≥ 48 karakter |
 
 ## 2. Migrasi
 
+Migrasi otomatis dijalankan saat `hris server`/`hris client` start. Untuk
+menjalankannya terpisah:
+
 ```powershell
 cd api
+go run ./cmd/hris migrate
+# atau (kompatibel lama, memakai DATABASE_DSN eksternal):
 go run ./cmd/migrate
 ```
 
@@ -96,23 +109,54 @@ Aman dijalankan berulang: file yang sudah tercatat tidak dijalankan lagi, dan
 `mysql2pg` memeriksa hasil salinan.
 ## 3. Menjalankan
 
-**Produksi lokal (satu proses):**
+**Dua mode dalam satu binary (`cmd/hris`):**
 
 ```powershell
 cd web; npm install; npm run build; cd ..
-cd api; go build -o server.exe ./cmd/server; .\server.exe
-# buka http://127.0.0.1:<APP_PORT> (APP_PORT dari api/.env, default 8070)
+cd api
+go build -o hris.exe ./cmd/hris
+
+# Mode server (headless): HTTP di 0.0.0.0:<APP_PORT>, melayani web & klien, tanpa jendela
+.\hris.exe server
+
+# Mode client (desktop): HTTP hanya 127.0.0.1:<APP_PORT> + jendela WebView (WebView2 di Windows)
+.\hris.exe client
+
+# Migrasi saja
+.\hris.exe migrate
 ```
 
-**Pengembangan (dua proses):**
+- Kedua mode menyalakan PostgreSQL tertanam di `DATA_DIR` dan menjalankan
+  migrasi otomatis sebelum HTTP siap. `cmd/server` tetap ada sebagai alias mode
+  server untuk skrip lama (`go build -o server.exe ./cmd/server`).
+- `hris migrate` dengan `PG_EMBEDDED=false` memakai `DATABASE_DSN` eksternal.
+- Klien kedua pada komputer/data dir yang sama mendeteksi lock instance dan
+  hanya membuka jendela ke URL yang sudah berjalan (tidak menyalakan PostgreSQL
+  kedua).
+- Linux klien: build dengan CGO memakai `webview_go` (butuh WebKitGTK2); build
+  tanpa CGO memakai fallback `xdg-open` ke browser default. Jendela WebView2 di
+  Windows memakai `jchv/go-webview2` (tanpa CGO).
+
+**Pengembangan (dua proses, mode server + Vite):**
 
 ```powershell
 # terminal 1
-cd api; go run ./cmd/server          # :APP_PORT
+cd api; go run ./cmd/hris server     # :APP_PORT (default 8070)
 
 # terminal 2
 cd web; npm install; npm run dev     # :5173, proxy /api & /storage ke APP_PORT
 ```
+
+**Uji integrasi terhadap PostgreSQL tertanam** (mengunduh binary PG sekali):
+
+```powershell
+cd api
+$env:TEST_EMBEDDED_PG = '1'
+go test ./internal/pgrt ./internal/app -v
+```
+
+Dengan PostgreSQL eksternal: isi `TEST_DATABASE_DSN` ke database kosong lalu
+`go test ./...`.
 
 ## Akun
 
@@ -127,11 +171,15 @@ rincian ada di [`docs/catatan-desain-iam.md`](docs/catatan-desain-iam.md).
 
 ```text
 api/
-├── cmd/{server,migrate,routedump,mysql2pg}/ // mysql2pg = alat pindah data MySQL→PostgreSQL
+├── cmd/{hris,server,migrate,routedump,mysql2pg}/ // hris = binary utama dua mode; server = alias mode server
 └── internal/
     ├── auth/       sesi cookie, RBAC V/C/U/D, guard engine
-    ├── config/     .env, BRANCH_ID, DSN
+    ├── config/     .env, BRANCH_ID, DSN, mode, DATA_DIR, PG tertanam
     ├── db/         satu pool PostgreSQL (pgx)
+    ├── app/        siklus hidup server/client: PG → migrasi → HTTP → jendela
+    ├── pgrt/       runtime PostgreSQL tertanam (127.0.0.1, embedded-postgres)
+    ├── instancelock/ kunci instance klien tunggal per komputer
+    ├── desktop/    jendela WebView per OS (Windows go-webview2; Linux webview_go/xdg-open)
     ├── migrate/    runner migrasi + pagar dialek PostgreSQL
     ├── testdb/     harness uji integrasi (schema uji + migrasi)
     ├── integration/ uji HTTP terhadap PostgreSQL
