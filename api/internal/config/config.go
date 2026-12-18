@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -17,8 +18,8 @@ type Config struct {
 	Timezone string
 	BranchID string
 
-	DSN             string
-	MySQLSourceDSN  string
+	DSN            string
+	MySQLSourceDSN string
 
 	MigrationsDir string
 
@@ -30,23 +31,63 @@ type Config struct {
 	AllowedOrigins []string
 	WebDir         string
 	StorageDir     string
+
+	DataDir       string
+	PGEmbedded    bool
+	PGPort        int
+	PGBinariesDir string
+	PGUser        string
+	PGPassword    string
+	PGDatabase    string
+	HTTPAddr      string
 }
 
 func Load() (Config, error) {
 	loadDotEnv(".env")
 
+	dataDir := DefaultDataDir()
+	storageDir := os.Getenv("STORAGE_DIR")
+	if storageDir == "" {
+		storageDir = filepath.Join(dataDir, "storage")
+	}
+
+	embedded := true
+	if raw := strings.TrimSpace(os.Getenv("PG_EMBEDDED")); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("PG_EMBEDDED harus true/false: %q", raw)
+		}
+		embedded = parsed
+	}
+	pgPort := 0
+	if raw := strings.TrimSpace(os.Getenv("PG_PORT")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 || parsed > 65535 {
+			return Config{}, fmt.Errorf("PG_PORT harus 0–65535: %q", raw)
+		}
+		pgPort = parsed
+	}
+
 	cfg := Config{
-		Env:           env("APP_ENV", "local"),
-		Port:          env("APP_PORT", "8070"),
-		Timezone:      env("APP_TIMEZONE", "Asia/Jakarta"),
-		BranchID:      env("BRANCH_ID", ""),
+		Env:            env("APP_ENV", "local"),
+		Port:           env("APP_PORT", "8070"),
+		Timezone:       env("APP_TIMEZONE", "Asia/Jakarta"),
+		BranchID:       env("BRANCH_ID", ""),
 		DSN:            env("DATABASE_DSN", ""),
 		MySQLSourceDSN: env("MYSQL_SOURCE_DSN", ""),
-		MigrationsDir: env("MIGRATIONS_DIR", "../scripts/db"),
-		CookieName:    env("SESSION_COOKIE", "hris_session"),
-		CookieSecure:  env("SESSION_SECURE", "false") == "true",
-		WebDir:        env("WEB_DIR", "../web/dist"),
-		StorageDir:    env("STORAGE_DIR", "../storage"),
+		MigrationsDir:  env("MIGRATIONS_DIR", "../scripts/db"),
+		CookieName:     env("SESSION_COOKIE", "hris_session"),
+		CookieSecure:   env("SESSION_SECURE", "false") == "true",
+		WebDir:         env("WEB_DIR", "../web/dist"),
+		StorageDir:     storageDir,
+		DataDir:        dataDir,
+		PGEmbedded:     embedded,
+		PGPort:         pgPort,
+		PGBinariesDir:  strings.TrimSpace(os.Getenv("PG_BINARIES_DIR")),
+		PGUser:         env("PG_USER", "hris"),
+		PGPassword:     env("PG_PASSWORD", "hris_embedded"),
+		PGDatabase:     env("PG_DATABASE", "hris"),
+		HTTPAddr:       strings.TrimSpace(os.Getenv("HTTP_ADDR")),
 	}
 
 	secret := env("SESSION_SECRET", "")
@@ -67,13 +108,48 @@ func Load() (Config, error) {
 		}
 	}
 
-	if cfg.DSN == "" {
-		return Config{}, fmt.Errorf("DATABASE_DSN wajib diisi (URL PostgreSQL, mis. postgres://user:pass@127.0.0.1:5432/hris?sslmode=disable)")
+	if !cfg.PGEmbedded && cfg.DSN == "" {
+		return Config{}, fmt.Errorf("DATABASE_DSN wajib diisi bila PG_EMBEDDED=false (URL PostgreSQL, mis. postgres://user:pass@127.0.0.1:5432/hris?sslmode=disable)")
 	}
 	if cfg.BranchID == "" {
 		return Config{}, fmt.Errorf("BRANCH_ID wajib diisi")
 	}
 	return cfg, nil
+}
+
+// DefaultDataDir mengembalikan folder data per komputer. DATA_DIR menang;
+// selain itu Windows memakai %ProgramData%\HRIS dan Linux /var/lib/hris.
+func DefaultDataDir() string {
+	if custom := strings.TrimSpace(os.Getenv("DATA_DIR")); custom != "" {
+		return custom
+	}
+	switch runtime.GOOS {
+	case "windows":
+		if programData := strings.TrimSpace(os.Getenv("ProgramData")); programData != "" {
+			return filepath.Join(programData, "HRIS")
+		}
+		return filepath.Join(".", "data")
+	case "linux":
+		return "/var/lib/hris"
+	default:
+		return filepath.Join(".", "data")
+	}
+}
+
+// ListenAddress menentukan alamat dengar HTTP sesuai mode. HTTP_ADDR (bila
+// diisi) menang; server terbuka ke LAN, klien hanya loopback.
+func (c Config) ListenAddress(mode string) string {
+	if c.HTTPAddr != "" {
+		return c.HTTPAddr
+	}
+	if mode == "client" {
+		return "127.0.0.1:" + c.Port
+	}
+	return "0.0.0.0:" + c.Port
+}
+
+func (c Config) PgDataDir() string {
+	return filepath.Join(c.DataDir, "pgdata")
 }
 
 // Location mengembalikan zona waktu aplikasi; jatuh ke lokal bila tidak valid.
