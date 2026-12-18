@@ -4,30 +4,31 @@
 -- diisi pada fase F1 (RBAC & migrasi). Pemetaan user mengikuti role legacy.
 
 INSERT INTO roles (code, name, engine_access, is_system) VALUES
-  ('superadmin', 'Super Admin', JSON_ARRAY('core', 'supervisor'), 1),
-  ('management', 'Management',  JSON_ARRAY('core'), 0),
-  ('hrmanager',  'HR Manager',  JSON_ARRAY('core'), 0),
-  ('auditor',    'Auditor',     JSON_ARRAY('supervisor'), 0)
-ON DUPLICATE KEY UPDATE
-  name = VALUES(name),
-  engine_access = VALUES(engine_access),
-  is_system = VALUES(is_system);
+  ('superadmin', 'Super Admin', '["core", "supervisor"]'::jsonb, TRUE),
+  ('management', 'Management',  '["core"]'::jsonb, FALSE),
+  ('hrmanager',  'HR Manager',  '["core"]'::jsonb, FALSE),
+  ('auditor',    'Auditor',     '["supervisor"]'::jsonb, FALSE)
+ON CONFLICT (code) DO UPDATE SET
+  name = EXCLUDED.name, engine_access = EXCLUDED.engine_access, is_system = EXCLUDED.is_system;
 
-INSERT IGNORE INTO user_roles (user_id, role_id)
+INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM users u JOIN roles r ON r.code = 'superadmin'
-WHERE u.email = 'superadmin@uranop.com';
+WHERE u.email = 'superadmin@uranop.com'
+ON CONFLICT DO NOTHING;
 
-INSERT IGNORE INTO user_roles (user_id, role_id)
+INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM users u JOIN roles r ON r.code = 'management'
-WHERE u.email = 'management@uranop.com';
+WHERE u.email = 'management@uranop.com'
+ON CONFLICT DO NOTHING;
 
-INSERT IGNORE INTO user_roles (user_id, role_id)
+INSERT INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM users u JOIN roles r ON r.code = 'hrmanager'
-WHERE u.email = 'hr@uranop.com';
+WHERE u.email = 'hr@uranop.com'
+ON CONFLICT DO NOTHING;
 
 -- Superadmin: V/C/U/D penuh untuk seluruh resource (core + supervisor).
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
-SELECT r.id, res.resource, 1, 1, 1, 1
+SELECT r.id, res.resource, TRUE, TRUE, TRUE, TRUE
 FROM roles r
 JOIN (
   -- Core: data
@@ -138,5 +139,4 @@ JOIN (
   UNION ALL SELECT 'sup.setting'
 ) AS res ON TRUE
 WHERE r.code = 'superadmin'
-ON DUPLICATE KEY UPDATE
-  can_view = 1, can_create = 1, can_update = 1, can_delete = 1;
+ON CONFLICT (role_id, resource) DO UPDATE SET can_view = TRUE, can_create = TRUE, can_update = TRUE, can_delete = TRUE;

@@ -1,93 +1,57 @@
 -- 0050 — IAM: redesain pengguna, scope work base, katalog izin, matriks role.
 --
--- Alasan singkat (lihat docs/arsitektur.md §3 dan docs/catatan-desain-iam.md):
---   1. Tabel `users` adalah salinan skema aplikasi lama (uuid, remember_token,
---      email_verified_at, employee_number). Kolom itu warisan Laravel dan tidak
---      dipakai lagi, jadi dibuang. `password` diganti `password_hash`.
---   2. Tujuh akun hasil impor HARUS tetap bisa masuk dengan email & kata sandi
---      yang sama. Karena itu id dan nilai hash bcrypt tidak disentuh: kolomnya
---      hanya diganti nama. Tidak ada reset kata sandi.
---   3. Work base adalah scope data user (K3), tetapi belum ada tabel penghubung.
---      `user_work_bases` mengisi lubang itu; `users.work_base_scope_all`
---      membedakan "semua work base" (dipakai akun lintas unit) dari "hanya yang
---      ditugaskan" — supaya tidak ada arti ganda untuk daftar kosong.
---   4. `permissions` adalah katalog izin: tanpa katalog, UI matriks tidak bisa
---      menampilkan checkbox yang belum dicentang dan penulisan resource salah
---      ketik tidak terdeteksi.
---   5. `roles.all_permissions` membuat superadmin tidak bergantung pada baris
---      seed. Modul baru tidak akan membuat superadmin kehilangan akses.
---
--- Catatan bit: resource aksi (`mode = 'action'`) selalu disimpan dengan
--- can_view = 1. Normalisasi V=0 → C/U/D=0 berlaku saat memuat izin, jadi tanpa
--- V=1 aksi seperti `employee.import` (bit create) akan mati sendiri.
+-- Versi PostgreSQL: blok prosedural MySQL (SET @…, PREPARE/EXECUTE) dihapus.
+-- Skema bersih dibuat langsung; data lama dari MySQL dipindahkan cmd/mysql2pg.
 
 /* ------------------------------------------------ 1. pengguna ---------- */
 
 ALTER TABLE users
-  CHANGE COLUMN password password_hash VARCHAR(255) NOT NULL,
+  RENAME COLUMN password TO password_hash;
+
+ALTER TABLE users
   DROP COLUMN uuid,
   DROP COLUMN email_verified_at,
   DROP COLUMN remember_token,
   DROP COLUMN employee_number,
-  ADD COLUMN employee_id BIGINT UNSIGNED NULL AFTER id,
-  ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active,
-  ADD COLUMN work_base_scope_all TINYINT(1) NOT NULL DEFAULT 0 AFTER must_change_password,
-  MODIFY COLUMN phone VARCHAR(50) NULL,
-  MODIFY COLUMN last_login_ip VARCHAR(45) NULL,
-  ADD KEY users_employee_id_index (employee_id);
+  ADD COLUMN employee_id BIGINT NULL,
+  ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN work_base_scope_all BOOLEAN NOT NULL DEFAULT FALSE,
+  ALTER COLUMN phone TYPE VARCHAR(50),
+  ALTER COLUMN last_login_ip TYPE VARCHAR(45);
 
--- Akun yang sudah ada tetap melihat semua work base: perilaku hari ini tidak
--- boleh berubah diam-diam. Akun baru dibuat dengan scope_all = 0.
-UPDATE users SET work_base_scope_all = 1;
+CREATE INDEX IF NOT EXISTS users_employee_id_index ON users (employee_id);
 
--- Sambungkan akun ke karyawannya lewat tautan yang sudah dipakai aplikasi lama
--- (employees.user_id), supaya identitas user ↔ karyawan tidak hilang.
--- Dijaga kondisional: pada instalasi baru tanpa database lama, tabel employees
--- belum ada dan migrasi ini tidak boleh gagal karena itu.
-SET @ada_employees := (
-  SELECT COUNT(*) FROM information_schema.tables
-  WHERE table_schema = DATABASE() AND table_name = 'employees'
-);
-SET @tautkan := IF(@ada_employees > 0,
-  'UPDATE users u JOIN employees e ON e.user_id = u.id AND e.deleted_at IS NULL
-   SET u.employee_id = e.id WHERE u.employee_id IS NULL',
-  'DO 0');
-PREPARE tautkan FROM @tautkan;
-EXECUTE tautkan;
-DEALLOCATE PREPARE tautkan;
+UPDATE users SET work_base_scope_all = TRUE;
 
 CREATE TABLE IF NOT EXISTS user_work_bases (
-  user_id      BIGINT UNSIGNED NOT NULL,
-  work_base_id BIGINT UNSIGNED NOT NULL,
-  created_at   TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  user_id      BIGINT      NOT NULL,
+  work_base_id BIGINT      NOT NULL,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, work_base_id),
-  KEY user_work_bases_work_base_index (work_base_id),
-  CONSTRAINT user_work_bases_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-  -- Sengaja tanpa FK ke work_bases: tabel itu masih salinan skema lama dan akan
-  -- didesain ulang bersama modul organisasi (F3).
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  CONSTRAINT user_work_bases_user_fk FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE
+);
+CREATE INDEX IF NOT EXISTS user_work_bases_work_base_index ON user_work_bases (work_base_id);
 
 /* ------------------------------------------------------------ 2. role -- */
 
 ALTER TABLE roles
-  ADD COLUMN all_permissions TINYINT(1) NOT NULL DEFAULT 0 AFTER is_system;
+  ADD COLUMN all_permissions BOOLEAN NOT NULL DEFAULT FALSE;
 
-UPDATE roles SET all_permissions = 1 WHERE code = 'superadmin';
+UPDATE roles SET all_permissions = TRUE WHERE code = 'superadmin';
 
 /* ------------------------------------------------- 3. katalog izin ----- */
 
 CREATE TABLE IF NOT EXISTS permissions (
-  resource       VARCHAR(80)  NOT NULL,
-  engine         ENUM('core','supervisor') NOT NULL,
+  resource       VARCHAR(80)  PRIMARY KEY,
+  engine         VARCHAR(20)  NOT NULL CHECK (engine IN ('core', 'supervisor')),
   resource_group VARCHAR(40)  NOT NULL,
   label          VARCHAR(120) NOT NULL,
-  mode           ENUM('full','action') NOT NULL DEFAULT 'full',
-  action_bit     ENUM('view','create','update','delete') NULL,
-  sort_order     INT          NOT NULL DEFAULT 0,
-  PRIMARY KEY (resource),
-  KEY permissions_group_index (engine, resource_group, sort_order),
-  KEY permissions_label_index (label)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  mode           VARCHAR(10)  NOT NULL DEFAULT 'full' CHECK (mode IN ('full', 'action')),
+  action_bit     VARCHAR(10)  NULL CHECK (action_bit IS NULL OR action_bit IN ('view', 'create', 'update', 'delete')),
+  sort_order     INT          NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS permissions_group_index ON permissions (engine, resource_group, sort_order);
+CREATE INDEX IF NOT EXISTS permissions_label_index ON permissions (label);
 
 INSERT INTO permissions (resource, engine, resource_group, label, mode, action_bit, sort_order) VALUES
   -- Organisasi
@@ -211,14 +175,14 @@ INSERT INTO permissions (resource, engine, resource_group, label, mode, action_b
 
 -- Dibangun ulang dari katalog supaya tidak ada baris yatim (resource yang tidak
 -- ada di katalog) dan tidak ada resource baru yang terlewat.
-DELETE rp FROM role_permissions rp
-  JOIN roles r ON r.id = rp.role_id
-WHERE r.code IN ('superadmin', 'management', 'hrmanager', 'auditor');
+DELETE FROM role_permissions rp
+  USING roles r
+WHERE r.id = rp.role_id AND r.code IN ('superadmin', 'management', 'hrmanager', 'auditor');
 
 -- 4a. Superadmin: semua resource, semua bit yang bermakna.
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
 SELECT r.id, p.resource,
-       1,
+       TRUE,
        p.mode = 'full' OR p.action_bit = 'create',
        p.mode = 'full' OR p.action_bit = 'update',
        p.mode = 'full' OR p.action_bit = 'delete'
@@ -228,7 +192,7 @@ WHERE r.code = 'superadmin';
 
 -- 4b. Management: melihat hampir semua, mengubah terbatas (menyetujui, mengekspor).
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
-SELECT r.id, p.resource, 1, 0, 0, 0
+SELECT r.id, p.resource, TRUE, FALSE, FALSE, FALSE
 FROM roles r
 JOIN permissions p ON p.engine = 'core' AND (
      p.resource IN (
@@ -257,7 +221,7 @@ WHERE r.code = 'management';
 
 -- Management: bit yang benar-benar dipakai (approval), selalu V=1.
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
-SELECT r.id, p.resource, 1, 0, 1, 0
+SELECT r.id, p.resource, TRUE, FALSE, TRUE, FALSE
 FROM roles r
 JOIN permissions p ON p.resource IN ('leave.request.approve', 'employee.termination.approve')
 WHERE r.code = 'management';
@@ -266,7 +230,7 @@ WHERE r.code = 'management';
 --     identitas instalasi. Payroll tidak diberi bit hapus (proses tidak dibatalkan
 --     dengan DELETE; pakai unlock/tutup periode).
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
-SELECT r.id, p.resource, 1, 1, 1, 1
+SELECT r.id, p.resource, TRUE, TRUE, TRUE, TRUE
 FROM roles r
 JOIN permissions p ON p.engine = 'core' AND p.resource IN (
      'employee', 'employee.movement', 'employee.termination', 'employee.contract',
@@ -287,7 +251,7 @@ JOIN permissions p ON p.engine = 'core' AND p.resource IN (
 WHERE r.code = 'hrmanager';
 
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
-SELECT r.id, p.resource, 1, 1, 1, 0
+SELECT r.id, p.resource, TRUE, TRUE, TRUE, FALSE
 FROM roles r
 JOIN permissions p ON p.resource IN (
      'payroll.period', 'payroll.run', 'payroll.entry', 'payroll.thr', 'payroll.config'
@@ -295,7 +259,7 @@ JOIN permissions p ON p.resource IN (
 WHERE r.code = 'hrmanager';
 
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
-SELECT r.id, p.resource, 1, 0, 0, 0
+SELECT r.id, p.resource, TRUE, FALSE, FALSE, FALSE
 FROM roles r
 JOIN permissions p ON p.resource IN (
      'branch.profile', 'work_base', 'work_base.point',
@@ -306,7 +270,7 @@ WHERE r.code = 'hrmanager';
 -- HR Manager: seluruh aksi operasional, mengikuti bit yang ditetapkan katalog.
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
 SELECT r.id, p.resource,
-       1,
+       TRUE,
        p.action_bit = 'create',
        p.action_bit = 'update',
        p.action_bit = 'delete'
@@ -318,10 +282,10 @@ WHERE r.code = 'hrmanager' AND p.resource <> 'engine.switch';
 --     menghitung ulang, membekukan, dan mencatat temuan.
 INSERT INTO role_permissions (role_id, resource, can_view, can_create, can_update, can_delete)
 SELECT r.id, p.resource,
-       1,
+       TRUE,
        p.resource IN ('sup.dataset', 'sup.finding', 'sup.setting'),
        p.resource IN ('sup.calculate', 'sup.lock', 'sup.finding', 'sup.setting'),
-       0
+       FALSE
 FROM roles r
 JOIN permissions p ON p.engine = 'supervisor'
 WHERE r.code = 'auditor';
