@@ -4,14 +4,14 @@
 # Data cabang diubah selama uji lalu dikembalikan ke keadaan semula; logo hanya
 # diuji bila cabang belum punya logo, supaya aset pemilik aplikasi tidak hilang.
 #
-# Prasyarat: API berjalan (APP_PORT di api/.env; default 8091).
+# Prasyarat: API berjalan (APP_PORT di api/.env; default 8070).
 $ErrorActionPreference = 'Stop'
 
 $root = Join-Path $PSScriptRoot '..\..'
 $envFile = Get-Content (Join-Path $root 'api\.env')
 $secret = (($envFile | Where-Object { $_ -match '^SESSION_SECRET=' }) -replace '^SESSION_SECRET=', '')
 $port = (($envFile | Where-Object { $_ -match '^APP_PORT=' }) -replace '^APP_PORT=', '')
-if (-not $port) { $port = '8091' }
+if (-not $port) { $port = '8070' }
 $branchID = (($envFile | Where-Object { $_ -match '^BRANCH_ID=' }) -replace '^BRANCH_ID=', '')
 $base = "http://127.0.0.1:$port"
 

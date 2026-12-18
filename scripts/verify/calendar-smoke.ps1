@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $envFile = Get-Content (Join-Path $PSScriptRoot '..\..\api\.env')
 $secret = (($envFile | Where-Object { $_ -match '^SESSION_SECRET=' }) -replace '^SESSION_SECRET=', '')
 $port = (($envFile | Where-Object { $_ -match '^APP_PORT=' }) -replace '^APP_PORT=', '')
-if (-not $port) { $port = '8091' }
+if (-not $port) { $port = '8070' }
 $base = "http://127.0.0.1:$port"
 
 function New-Session([int]$userID) {

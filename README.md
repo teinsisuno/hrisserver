@@ -101,7 +101,7 @@ Aman dijalankan berulang: file yang sudah tercatat tidak dijalankan lagi, dan
 ```powershell
 cd web; npm install; npm run build; cd ..
 cd api; go build -o server.exe ./cmd/server; .\server.exe
-# buka http://127.0.0.1:<APP_PORT> (APP_PORT dari api/.env)
+# buka http://127.0.0.1:<APP_PORT> (APP_PORT dari api/.env, default 8070)
 ```
 
 **Pengembangan (dua proses):**

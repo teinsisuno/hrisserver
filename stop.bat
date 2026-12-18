@@ -12,7 +12,7 @@ set "API_DIR=%ROOT%api"
 set "TMP_DIR=%ROOT%tmp"
 set "PID_FILE=%TMP_DIR%\server.pid"
 
-set "PORT=8091"
+set "PORT=8070"
 if exist "%API_DIR%\.env" (
     for /f "usebackq tokens=1,* delims==" %%A in ("%API_DIR%\.env") do (
         if /i "%%A"=="APP_PORT" set "PORT=%%B"

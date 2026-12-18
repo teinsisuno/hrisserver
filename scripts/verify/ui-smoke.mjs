@@ -30,7 +30,7 @@ function envValue(key, fallback) {
   return fallback
 }
 
-const BASE = process.env.BASE || `http://127.0.0.1:${envValue('APP_PORT', '8091')}`
+const BASE = process.env.BASE || `http://127.0.0.1:${envValue('APP_PORT', '8070')}`
 const EMAIL = process.env.SMOKE_EMAIL || 'superadmin@uranop.com'
 const PASSWORD = process.env.SMOKE_PASSWORD || 'PassTersulit2026'
 const OUT = process.env.OUT || 'docs/screenshots'

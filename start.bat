@@ -34,8 +34,8 @@ if not exist "%WEB_DIST%\index.html" (
 )
 if not exist "%TMP_DIR%" mkdir "%TMP_DIR%"
 
-rem --- port aplikasi dari .env, default 8091 ---
-set "PORT=8091"
+rem --- port aplikasi dari .env, default 8070 ---
+set "PORT=8070"
 for /f "usebackq tokens=1,* delims==" %%A in ("%API_DIR%\.env") do (
     if /i "%%A"=="APP_PORT" set "PORT=%%B"
 )

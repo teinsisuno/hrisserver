@@ -6,7 +6,7 @@
 // dibuat lalu dihapus oleh skrip ini sendiri).
 //
 // Prasyarat:
-//   1. API berjalan di :8091 dan web/dist sudah dibangun
+//   1. API berjalan di APP_PORT (default :8070) dan web/dist sudah dibangun
 //   2. Browser dengan --remote-debugging-port=9222
 //
 // Contoh:
@@ -30,7 +30,7 @@ function envValue(key, fallback) {
   return fallback
 }
 
-const BASE = process.env.BASE || `http://127.0.0.1:${envValue('APP_PORT', '8091')}`
+const BASE = process.env.BASE || `http://127.0.0.1:${envValue('APP_PORT', '8070')}`
 const EMAIL = process.env.SMOKE_EMAIL || 'superadmin@uranop.com'
 const PASSWORD = process.env.SMOKE_PASSWORD || 'PassTersulit2026'
 const OUT = process.env.OUT || 'docs/screenshots'

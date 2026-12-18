@@ -37,7 +37,7 @@ func Load() (Config, error) {
 
 	cfg := Config{
 		Env:           env("APP_ENV", "local"),
-		Port:          env("APP_PORT", "8091"),
+		Port:          env("APP_PORT", "8070"),
 		Timezone:      env("APP_TIMEZONE", "Asia/Jakarta"),
 		BranchID:      env("BRANCH_ID", ""),
 		DSN:            env("DATABASE_DSN", ""),
