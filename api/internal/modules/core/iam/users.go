@@ -3,6 +3,7 @@ package iam
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -64,7 +65,7 @@ type userRow struct {
 
 const userColumns = `u.id, u.name, u.email, u.phone, u.employee_id, u.is_active,
 	u.must_change_password, u.work_base_scope_all,
-	DATE_FORMAT(u.last_login_at, '%Y-%m-%d %H:%i'), DATE_FORMAT(u.created_at, '%Y-%m-%d %H:%i')`
+	to_char(u.last_login_at, 'YYYY-MM-DD HH24:MI'), to_char(u.created_at, 'YYYY-MM-DD HH24:MI')`
 
 func scanUser(scanner interface{ Scan(...any) error }) (userRow, error) {
 	var u userRow
@@ -130,19 +131,21 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 	where := []string{"u.deleted_at IS NULL"}
 	args := []any{}
 	if search := strings.TrimSpace(r.URL.Query().Get("search")); search != "" {
-		where = append(where, "(u.name LIKE ? OR u.email LIKE ?)")
+		n := len(args) + 1
+		where = append(where, fmt.Sprintf("(u.name ILIKE $%d OR u.email ILIKE $%d)", n, n+1))
 		like := "%" + search + "%"
 		args = append(args, like, like)
 	}
 	switch r.URL.Query().Get("status") {
 	case "active":
-		where = append(where, "u.is_active = 1")
+		where = append(where, "u.is_active = TRUE")
 	case "inactive":
-		where = append(where, "u.is_active = 0")
+		where = append(where, "u.is_active = FALSE")
 	}
 	if role := strings.TrimSpace(r.URL.Query().Get("role")); role != "" {
+		n := len(args) + 1
 		where = append(where,
-			"EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code = ?)")
+			fmt.Sprintf("EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code = $%d)", n))
 		args = append(args, role)
 	}
 	clause := " WHERE " + strings.Join(where, " AND ")
@@ -153,7 +156,9 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	query := "SELECT " + userColumns + " FROM users u" + clause + " ORDER BY u.name ASC, u.id ASC LIMIT ? OFFSET ?"
+	limitPos := len(args) + 1
+	query := fmt.Sprintf("SELECT %s FROM users u%s ORDER BY u.name ASC, u.id ASC LIMIT $%d OFFSET $%d",
+		userColumns, clause, limitPos, limitPos+1)
 	rows, err := h.deps.DB.QueryContext(ctx, query, append(append([]any{}, args...), page.PerPage, page.Offset)...)
 	if err != nil {
 		h.fail(w, err, "Gagal membaca daftar pengguna.")
@@ -249,7 +254,7 @@ func (h *handler) workBasesFor(ctx context.Context, userIDs []int64) (map[int64]
 
 func (h *handler) detail(ctx context.Context, id int64) (httpx.H, error) {
 	row := h.deps.DB.QueryRowContext(ctx, "SELECT "+userColumns+
-		" FROM users u WHERE u.id = ? AND u.deleted_at IS NULL", id)
+		" FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL", id)
 	user, err := scanUser(row)
 	if err == sql.ErrNoRows {
 		return nil, errNotFound
@@ -292,13 +297,13 @@ func (h *handler) getUser(w http.ResponseWriter, r *http.Request) {
 func (h *handler) loadPayload(ctx context.Context, id int64) (*userPayload, error) {
 	row := h.deps.DB.QueryRowContext(ctx, `SELECT u.name, u.email, u.phone, u.employee_id,
 		u.is_active, u.must_change_password, u.work_base_scope_all
-		FROM users u WHERE u.id = ? AND u.deleted_at IS NULL`, id)
+		FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL`, id)
 
 	var (
-		name, email                        string
-		phone                              sql.NullString
-		employeeID                         sql.NullInt64
-		active, mustChange, scopeAll       bool
+		name, email                  string
+		phone                        sql.NullString
+		employeeID                   sql.NullInt64
+		active, mustChange, scopeAll bool
 	)
 	if err := row.Scan(&name, &email, &phone, &employeeID, &active, &mustChange, &scopeAll); err != nil {
 		if err == sql.ErrNoRows {
@@ -367,7 +372,7 @@ func (h *handler) validateUser(ctx context.Context, raw userPayload, id int64, i
 	default:
 		var used int
 		err := h.deps.DB.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM users WHERE email = ? AND deleted_at IS NULL AND id <> ?`,
+			`SELECT COUNT(*) FROM users WHERE email = $1 AND deleted_at IS NULL AND id <> $2`,
 			in.Email, id).Scan(&used)
 		if err != nil {
 			return nil, nil, err
@@ -435,12 +440,12 @@ func (h *handler) validateUser(ctx context.Context, raw userPayload, id int64, i
 /* ---------------------------------------------------------------- tulis - */
 
 func replaceUserRoles(ctx context.Context, tx *sql.Tx, userID int64, roleIDs []int64) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM user_roles WHERE user_id = ?`, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_roles WHERE user_id = $1`, userID); err != nil {
 		return err
 	}
 	for _, roleID := range roleIDs {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)`, userID, roleID); err != nil {
+			`INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)`, userID, roleID); err != nil {
 			return err
 		}
 	}
@@ -448,12 +453,12 @@ func replaceUserRoles(ctx context.Context, tx *sql.Tx, userID int64, roleIDs []i
 }
 
 func replaceUserWorkBases(ctx context.Context, tx *sql.Tx, userID int64, baseIDs []int64) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM user_work_bases WHERE user_id = ?`, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_work_bases WHERE user_id = $1`, userID); err != nil {
 		return err
 	}
 	for _, baseID := range baseIDs {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO user_work_bases (user_id, work_base_id) VALUES (?, ?)`, userID, baseID); err != nil {
+			`INSERT INTO user_work_bases (user_id, work_base_id) VALUES ($1, $2)`, userID, baseID); err != nil {
 			return err
 		}
 	}
@@ -489,17 +494,13 @@ func (h *handler) createUser(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
-	result, err := tx.ExecContext(ctx, `INSERT INTO users
+	var newID int64
+	err = tx.QueryRowContext(ctx, `INSERT INTO users
 		(name, email, password_hash, phone, employee_id, is_active,
 		 must_change_password, work_base_scope_all, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?,NOW(),NOW())`,
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW()) RETURNING id`,
 		in.Name, in.Email, hash, in.Phone, in.EmployeeID, in.IsActive,
-		in.MustChangePassword, in.WorkBaseScopeAll)
-	if err != nil {
-		h.fail(w, err, "Gagal menyimpan pengguna.")
-		return
-	}
-	newID, err := result.LastInsertId()
+		in.MustChangePassword, in.WorkBaseScopeAll).Scan(&newID)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan pengguna.")
 		return
@@ -617,10 +618,10 @@ func (h *handler) updateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := tx.ExecContext(ctx, `UPDATE users SET name = ?, email = ?, phone = ?,
-			employee_id = ?, is_active = ?, must_change_password = ?, work_base_scope_all = ?,
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET name = $1, email = $2, phone = $3,
+			employee_id = $4, is_active = $5, must_change_password = $6, work_base_scope_all = $7,
 			updated_at = NOW()
-		WHERE id = ? AND deleted_at IS NULL`,
+		WHERE id = $8 AND deleted_at IS NULL`,
 		in.Name, in.Email, in.Phone, in.EmployeeID, in.IsActive,
 		in.MustChangePassword, in.WorkBaseScopeAll, id); err != nil {
 		h.fail(w, err, "Gagal menyimpan pengguna.")
@@ -634,7 +635,7 @@ func (h *handler) updateUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = NOW() WHERE id = ?`,
+			`UPDATE users SET password_hash = $1, must_change_password = FALSE, updated_at = NOW() WHERE id = $2`,
 			hash, id); err != nil {
 			h.fail(w, err, "Gagal menyimpan kata sandi.")
 			return
@@ -674,7 +675,7 @@ func (h *handler) assertSuperadminRemains(ctx context.Context, tx *sql.Tx, userI
 	willBeSuper := false
 	for _, roleID := range roleIDs {
 		var code string
-		if err := tx.QueryRowContext(ctx, `SELECT code FROM roles WHERE id = ?`, roleID).Scan(&code); err == nil && code == "superadmin" {
+		if err := tx.QueryRowContext(ctx, `SELECT code FROM roles WHERE id = $1`, roleID).Scan(&code); err == nil && code == "superadmin" {
 			willBeSuper = true
 			break
 		}
@@ -687,7 +688,7 @@ func (h *handler) assertSuperadminRemains(ctx context.Context, tx *sql.Tx, userI
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(DISTINCT u.id) FROM users u
 		JOIN user_roles ur ON ur.user_id = u.id
 		JOIN roles r ON r.id = ur.role_id
-		WHERE r.code = 'superadmin' AND u.is_active = 1 AND u.deleted_at IS NULL AND u.id <> ?`,
+		WHERE r.code = 'superadmin' AND u.is_active = TRUE AND u.deleted_at IS NULL AND u.id <> $1`,
 		userID).Scan(&others); err != nil {
 		return err
 	}
@@ -701,7 +702,7 @@ func (h *handler) hasSuperadminRole(ctx context.Context, userID int64) (bool, er
 	var total int
 	err := h.deps.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM user_roles ur
 		JOIN roles r ON r.id = ur.role_id
-		WHERE ur.user_id = ? AND r.code = 'superadmin'`, userID).Scan(&total)
+		WHERE ur.user_id = $1 AND r.code = 'superadmin'`, userID).Scan(&total)
 	return total > 0, err
 }
 
@@ -729,7 +730,7 @@ func (h *handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		if err := h.deps.DB.QueryRowContext(ctx, `SELECT COUNT(DISTINCT u.id) FROM users u
 			JOIN user_roles ur ON ur.user_id = u.id
 			JOIN roles r ON r.id = ur.role_id
-			WHERE r.code = 'superadmin' AND u.is_active = 1 AND u.deleted_at IS NULL AND u.id <> ?`,
+			WHERE r.code = 'superadmin' AND u.is_active = TRUE AND u.deleted_at IS NULL AND u.id <> $1`,
 			id).Scan(&others); err != nil {
 			h.fail(w, err, "Gagal memeriksa superadmin.")
 			return
@@ -743,10 +744,10 @@ func (h *handler) deleteUser(w http.ResponseWriter, r *http.Request) {
 
 	// Email asli dipindah ke deleted_from_email supaya indeks unik `email` bebas
 	// dipakai akun baru (lihat 0070_users_email_tombstone.sql).
-	result, err := h.deps.DB.ExecContext(ctx, `UPDATE users SET deleted_at = NOW(), is_active = 0,
+	result, err := h.deps.DB.ExecContext(ctx, `UPDATE users SET deleted_at = NOW(), is_active = FALSE,
 		deleted_from_email = email,
 		email = CONCAT('dihapus+', id, '+', LEFT(email, 180)),
-		updated_at = NOW() WHERE id = ? AND deleted_at IS NULL`, id)
+		updated_at = NOW() WHERE id = $1 AND deleted_at IS NULL`, id)
 	if err != nil {
 		h.fail(w, err, "Gagal menghapus pengguna.")
 		return
@@ -780,8 +781,8 @@ func (h *handler) resetPassword(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, err, "Gagal menyiapkan kata sandi.")
 		return
 	}
-	result, err := h.deps.DB.ExecContext(r.Context(), `UPDATE users SET password_hash = ?,
-		must_change_password = 0, updated_at = NOW() WHERE id = ? AND deleted_at IS NULL`, hash, id)
+	result, err := h.deps.DB.ExecContext(r.Context(), `UPDATE users SET password_hash = $1,
+		must_change_password = FALSE, updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL`, hash, id)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan kata sandi.")
 		return

@@ -103,7 +103,7 @@ func (p pagination) meta(total int) httpx.H {
 	return httpx.H{"page": p.Page, "per_page": p.PerPage, "total": total, "last_page": lastPage}
 }
 
-// placeholders menghasilkan "?,?,?" dan argumennya untuk klausa IN.
+// placeholders menghasilkan "$1,$2,..." dan argumennya untuk klausa IN.
 func placeholders(ids []int64) (string, []any) {
 	if len(ids) == 0 {
 		return "", nil
@@ -111,7 +111,7 @@ func placeholders(ids []int64) (string, []any) {
 	marks := make([]string, len(ids))
 	args := make([]any, len(ids))
 	for i, id := range ids {
-		marks[i] = "?"
+		marks[i] = "$" + strconv.Itoa(i+1)
 		args[i] = id
 	}
 	return strings.Join(marks, ","), args
@@ -142,7 +142,7 @@ func (h *handler) countExisting(ctx context.Context, query string, ids []int64) 
 }
 
 var (
-	errNotFound      = errors.New("data tidak ditemukan")
+	errNotFound       = errors.New("data tidak ditemukan")
 	errLastSuperadmin = errors.New("superadmin terakhir")
 )
 

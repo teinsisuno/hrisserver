@@ -15,13 +15,13 @@ import (
 var roleCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_.]{1,49}$`)
 
 type roleRow struct {
-	ID             int64
-	Code           string
-	Name           string
-	Engines        []string
-	IsSystem       bool
-	AllPermissions bool
-	UserCount      int
+	ID              int64
+	Code            string
+	Name            string
+	Engines         []string
+	IsSystem        bool
+	AllPermissions  bool
+	UserCount       int
 	PermissionCount int
 }
 
@@ -92,7 +92,7 @@ func (h *handler) roleRow(ctx context.Context, id int64) (roleRow, error) {
 			  JOIN users u ON u.id = ur.user_id AND u.deleted_at IS NULL
 			  WHERE ur.role_id = r.id),
 			(SELECT COUNT(*) FROM role_permissions rp WHERE rp.role_id = r.id)
-		FROM roles r WHERE r.id = ?`, id).
+		FROM roles r WHERE r.id = $1`, id).
 		Scan(&role.ID, &role.Code, &role.Name, &engines, &role.IsSystem,
 			&role.AllPermissions, &role.UserCount, &role.PermissionCount)
 	if err == sql.ErrNoRows {
@@ -180,7 +180,7 @@ func (h *handler) createRole(w http.ResponseWriter, r *http.Request) {
 	if len(fields) == 0 {
 		var used int
 		if err := h.deps.DB.QueryRowContext(r.Context(),
-			`SELECT COUNT(*) FROM roles WHERE code = ?`, code).Scan(&used); err != nil {
+			`SELECT COUNT(*) FROM roles WHERE code = $1`, code).Scan(&used); err != nil {
 			h.fail(w, err, "Gagal memeriksa kode role.")
 			return
 		}
@@ -195,14 +195,15 @@ func (h *handler) createRole(w http.ResponseWriter, r *http.Request) {
 
 	enginesJSON, _ := json.Marshal(engines)
 	all := raw.AllPermissions != nil && *raw.AllPermissions
-	result, err := h.deps.DB.ExecContext(r.Context(), `INSERT INTO roles
+	var id int64
+	err := h.deps.DB.QueryRowContext(r.Context(), `INSERT INTO roles
 		(code, name, engine_access, is_system, all_permissions, created_at, updated_at)
-		VALUES (?,?,?,0,?,NOW(),NOW())`, code, name, enginesJSON, all)
+		VALUES ($1,$2,$3::jsonb,FALSE,$4,NOW(),NOW()) RETURNING id`,
+		code, name, string(enginesJSON), all).Scan(&id)
 	if err != nil {
 		h.fail(w, err, "Gagal menyimpan role.")
 		return
 	}
-	id, _ := result.LastInsertId()
 	role, err := h.roleRow(r.Context(), id)
 	if err != nil {
 		h.fail(w, err, "Role tersimpan, tetapi gagal dibaca ulang.")
@@ -268,9 +269,9 @@ func (h *handler) updateRole(w http.ResponseWriter, r *http.Request) {
 	}
 
 	enginesJSON, _ := json.Marshal(engines)
-	if _, err := h.deps.DB.ExecContext(ctx, `UPDATE roles SET name = ?, engine_access = ?,
-		all_permissions = ?, updated_at = NOW() WHERE id = ?`,
-		name, enginesJSON, all, id); err != nil {
+	if _, err := h.deps.DB.ExecContext(ctx, `UPDATE roles SET name = $1, engine_access = $2::jsonb,
+		all_permissions = $3, updated_at = NOW() WHERE id = $4`,
+		name, string(enginesJSON), all, id); err != nil {
 		h.fail(w, err, "Gagal menyimpan role.")
 		return
 	}
@@ -322,7 +323,7 @@ func (h *handler) deleteRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := h.deps.DB.ExecContext(ctx, `DELETE FROM roles WHERE id = ?`, id); err != nil {
+	if _, err := h.deps.DB.ExecContext(ctx, `DELETE FROM roles WHERE id = $1`, id); err != nil {
 		h.fail(w, err, "Gagal menghapus role.")
 		return
 	}
@@ -333,7 +334,7 @@ func (h *handler) deleteRole(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) matrixItems(ctx context.Context, roleID int64) ([]matrixItem, error) {
 	rows, err := h.deps.DB.QueryContext(ctx, `SELECT resource, can_view, can_create, can_update, can_delete
-		FROM role_permissions WHERE role_id = ? ORDER BY resource`, roleID)
+		FROM role_permissions WHERE role_id = $1 ORDER BY resource`, roleID)
 	if err != nil {
 		return nil, err
 	}
@@ -453,14 +454,14 @@ func (h *handler) putRolePermissions(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM role_permissions WHERE role_id = ?`, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM role_permissions WHERE role_id = $1`, id); err != nil {
 		h.fail(w, err, "Gagal menyimpan matriks izin.")
 		return
 	}
 	for _, item := range items {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO role_permissions
 			(role_id, resource, can_view, can_create, can_update, can_delete)
-			VALUES (?,?,?,?,?,?)`, id, item.Resource, item.V, item.C, item.U, item.D); err != nil {
+			VALUES ($1,$2,$3,$4,$5,$6)`, id, item.Resource, item.V, item.C, item.U, item.D); err != nil {
 			h.fail(w, err, "Gagal menyimpan matriks izin.")
 			return
 		}
