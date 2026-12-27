@@ -549,11 +549,37 @@ func (h *handler) formOptions(w http.ResponseWriter, r *http.Request) {
 		references[group] = items
 	}
 
+	salaryGrades := make([]httpx.H, 0, 8)
+	if gradeRows, err := h.deps.DB.QueryContext(r.Context(),
+		`SELECT id, code, name FROM salary_grades
+		 WHERE deleted_at IS NULL AND is_active = TRUE ORDER BY sort_order, name`); err != nil {
+		h.fail(w, err, "Gagal memuat golongan gaji.")
+		return
+	} else {
+		for gradeRows.Next() {
+			var id int64
+			var code, name string
+			if err := gradeRows.Scan(&id, &code, &name); err != nil {
+				gradeRows.Close()
+				h.fail(w, err, "Gagal membaca golongan gaji.")
+				return
+			}
+			salaryGrades = append(salaryGrades, httpx.H{"id": id, "code": code, "name": name})
+		}
+		if err := gradeRows.Err(); err != nil {
+			gradeRows.Close()
+			h.fail(w, err, "Gagal membaca golongan gaji.")
+			return
+		}
+		gradeRows.Close()
+	}
+
 	httpx.Data(w, httpx.H{
-		"work_bases":  bases,
-		"departments": departments,
-		"positions":   positions,
-		"references":  references,
+		"work_bases":    bases,
+		"departments":   departments,
+		"positions":     positions,
+		"salary_grades": salaryGrades,
+		"references":    references,
 		"family_relations": []httpx.H{
 			{"code": "spouse", "label": "Suami/Istri"},
 			{"code": "child", "label": "Anak"},

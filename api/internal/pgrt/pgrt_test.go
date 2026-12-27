@@ -74,11 +74,11 @@ func TestEmbeddedPostgresLifecycleAndMigrate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	if res.Applied != 19 {
-		t.Fatalf("migrasi terpasang = %d, mau 19", res.Applied)
+	if res.Applied != 20 {
+		t.Fatalf("migrasi terpasang = %d, mau 20", res.Applied)
 	}
 	var n int
-	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil || n != 19 {
+	if err := conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil || n != 20 {
 		t.Fatalf("schema_migrations = %d err %v", n, err)
 	}
 	_ = conn.Close()
@@ -108,11 +108,11 @@ func TestEmbeddedPostgresLifecycleAndMigrate(t *testing.T) {
 	}
 	defer conn2.Close()
 	var n2 int
-	if err := conn2.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&n2); err != nil || n2 != 19 {
+	if err := conn2.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&n2); err != nil || n2 != 20 {
 		t.Fatalf("data dir tidak dipakai ulang: %d err %v", n2, err)
 	}
 	res2, err := migrate.Run(ctx, rt2.DSN(), dir)
-	if err != nil || res2.Applied != 0 || res2.Skipped != 19 {
+	if err != nil || res2.Applied != 0 || res2.Skipped != 20 {
 		t.Fatalf("migrasi kedua: %+v err %v", res2, err)
 	}
 }

@@ -27,8 +27,8 @@ func TestSettingAndDashboardOnPostgres(t *testing.T) {
 	if server, _ := dbInfo["server"].(string); !strings.Contains(server, "PostgreSQL") {
 		t.Fatalf("database.server bukan PostgreSQL: %v", dbInfo["server"])
 	}
-	if migrations, _ := dbInfo["migrations"].(float64); int(migrations) != 19 {
-		t.Fatalf("database.migrations = %v, mau 19", dbInfo["migrations"])
+	if migrations, _ := dbInfo["migrations"].(float64); int(migrations) != 20 {
+		t.Fatalf("database.migrations = %v, mau 20", dbInfo["migrations"])
 	}
 
 	status, body = do(t, env, admin, "PUT", "/api/v1/core/setting/branch", map[string]any{

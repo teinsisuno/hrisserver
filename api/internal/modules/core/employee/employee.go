@@ -44,6 +44,9 @@ func Mount(r chi.Router, deps *core.Deps) {
 	r.With(auth.RequirePermission("employee", auth.View)).Get("/employees/options", h.options)
 	r.With(auth.RequirePermission("employee", auth.View)).Get("/employees/form-options", h.formOptions)
 
+	// Pengelolaan Karyawan: daftar manajemen per work base.
+	r.With(auth.RequirePermission("employee.movement", auth.View)).Get("/employees/management", h.managementIndex)
+
 	// Papan penempatan awal: dibaca dengan V, disimpan dengan C movement.
 	r.With(auth.RequirePermission("employee", auth.View)).Get("/employees/placement", h.placement)
 	r.With(auth.RequirePermission("employee.movement", auth.Create)).Post("/employees/placement", h.savePlacement)
@@ -66,8 +69,21 @@ func Mount(r chi.Router, deps *core.Deps) {
 	r.With(auth.RequirePermission("employee", auth.Update)).Post("/employees/{id}/photo", h.uploadPhoto)
 	r.With(auth.RequirePermission("employee", auth.Update)).Delete("/employees/{id}/photo", h.deletePhoto)
 
-	// Periode kerja (baca; penulisan ada di item 2).
+	// Periode kerja: baca + tulis (pergerakan, koreksi, hapus).
 	r.With(auth.RequirePermission("employee", auth.View)).Get("/employees/{id}/work-histories", h.workHistories)
+	r.With(auth.RequirePermission("employee.movement", auth.Update)).Put("/employees/{id}/work-histories/{hid}", h.workHistoryUpdate)
+	r.With(auth.RequirePermission("employee.movement", auth.Delete)).Delete("/employees/{id}/work-histories/{hid}", h.workHistoryDestroy)
+
+	// Pergerakan & rekrut ulang.
+	r.With(auth.RequirePermission("employee.movement", auth.Create)).Post("/employees/{id}/movements", h.movementStore)
+	r.With(auth.RequirePermission("employee.movement", auth.Create)).Post("/employees/{id}/rehire", h.rehireStore)
+
+	// Pengakhiran.
+	r.With(auth.RequirePermission("employee.termination", auth.View)).Get("/employees/{id}/terminations", h.terminationIndex)
+	r.With(auth.RequirePermission("employee.termination", auth.View)).Get("/employee-terminations", h.terminationAll)
+	r.With(auth.RequirePermission("employee.termination", auth.Create)).Post("/employees/{id}/terminations", h.terminationStore)
+	r.With(auth.RequirePermission("employee.termination", auth.Update)).Put("/employee-terminations/{tid}", h.terminationUpdate)
+	r.With(auth.RequirePermission("employee.termination", auth.Delete)).Delete("/employee-terminations/{tid}", h.terminationDestroy)
 
 	// Keluarga.
 	r.With(auth.RequirePermission("employee.family", auth.View)).Get("/employees/{id}/families", h.listFamilies)

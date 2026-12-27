@@ -32,7 +32,7 @@ item yang diperintahkan).
   Karyawan — beserta profil karyawan dan datanya.
 - **Skema:** tabel karyawan dibangun ulang dengan pola F3 (ID lama
   dipertahankan, tabel lama diarsipkan sebagai `legacy_*`, foreign key ke
-  organisasi baru, `uuid`, audit, soft delete). Enam migrasi `0120`–`0125`.
+  organisasi baru, `uuid`, audit, soft delete). Migrasi `0120`–`0126`.
 - **Backend:** satu modul `core/employee` (dipecah per berkas), ditambah satu
   berkas kerja untuk papan kelompok kerja.
 - **Frontend:** grup menu **Karyawan** berisi tujuh item, satu halaman per item,
@@ -279,13 +279,14 @@ Keputusan yang hanya berlaku untuk satu item ditulis di bagian item itu (§9).
 | Berkas | Item | Isi |
 |---|---|---|
 | `0120_employee_master.sql` | 1–2 | Bangun ulang `employees`, `employee_profiles`, `employee_work_histories`; buat `employee_families`, `employee_documents`, `employee_terminations`; impor data lama + perbaikan M1–M5; FK `users.employee_id` |
-| `0121_employee_grouping.sql` | 3 | `employee_groups`, `employee_group_members`, `employee_group_tabs`; grup referensi kategori; impor 24/625/4 + perbaikan M6–M7 |
-| `0122_employee_workgroup_permissions.sql` | 4 | Katalog + matriks izin `employee.workgroup` |
-| `0123_employee_contracts.sql` | 5 | Bangun ulang `employee_contracts`; backfill `work_history_id` (M5); hitung ulang `is_latest`/status (M3–M4) |
-| `0124_employee_compensation.sql` | 6 | `compensation_batches`, `employee_compensations`; impor 110 + pemetaan label (M8); izin cetak/ekspor |
-| `0125_employee_salary.sql` | 7 | Bangun ulang/impor `employee_salaries` (211); izin ekspor |
+| `0121_employee_groups.sql` | 3 | Tabel group karyawan (sudah ada di repo; detail menyusul) |
+| `0122_employee_management.sql` | 2 | `previous_employment_status` + unique index pengakhiran approved per periode kerja (K1/K2/K3/K7) |
+| `0123_employee_workgroup_permissions.sql` | 4 | Katalog + matriks izin `employee.workgroup` |
+| `0124_employee_contracts.sql` | 5 | Bangun ulang `employee_contracts`; backfill `work_history_id` (M5); hitung ulang `is_latest`/status (M3–M4) |
+| `0125_employee_compensation.sql` | 6 | `compensation_batches`, `employee_compensations`; impor 110 + pemetaan label (M8); izin cetak/ekspor |
+| `0126_employee_salary.sql` | 7 | Bangun ulang/impor `employee_salaries` (211); izin ekspor |
 
-Catatan: item 4 tidak menambah tabel; migrasi `0122` hanya izin.
+Catatan: item 4 tidak menambah tabel; migrasi `0123` hanya izin. Nomor migrasi item 2–7 disesuaikan dengan nomor bebas setelah `0121_employee_groups.sql` dan `0122_employee_management.sql` terpakai.
 
 ### 6.3 Rincian tabel
 
@@ -388,7 +389,7 @@ uji; bukan constraint DB karena kategori ada di tabel induk.
 Referensi baru `employee_group_category`: `payroll_management`,
 `payroll_calculation`, `work_pattern`, `other`.
 
-#### `0123` — Kontrak kerja
+#### `0124` — Kontrak kerja
 
 **`employee_contracts`**: `id`, `uuid`, `employee_id` FK RESTRICT,
 `work_history_id` FK SET NULL, `contract_number` VARCHAR(100) UNIQUE NOT NULL,
@@ -406,7 +407,7 @@ Status yang dihitung: `draft` (mulai > hari ini), `active`, `expiring_soon`
 Nilai `terminated` disimpan; sisanya dihitung saat menulis dan saat membaca
 daftar.
 
-#### `0124` — Kompensasi
+#### `0125` — Kompensasi
 
 **`compensation_batches`**: `id`, `uuid`, `label` VARCHAR(100) NOT NULL,
 `pay_period_id` FK `pay_periods` SET NULL, `paid_at` TIMESTAMP NULL,
@@ -417,7 +418,7 @@ RESTRICT, `batch_id` FK SET NULL, `amount` DECIMAL(15,2) NOT NULL DEFAULT 0,
 `deduction` DECIMAL(15,2) NOT NULL DEFAULT 0, `paid_at` TIMESTAMP NULL,
 `notes`, audit. INDEX (`batch_id`,`paid_at`).
 
-#### `0125` — Gaji karyawan
+#### `0126` — Gaji karyawan
 
 **`employee_salaries`**: `id`, `uuid`, `employee_id` FK RESTRICT,
 `gaji_pokok`, `tunjangan`, `tunjangan_masa_kerja`, `tunjangan_lain`, `premi`,
@@ -963,6 +964,37 @@ manajemen per work base.
 
 **Bukti:** tes aturan + `employee-management-smoke.ps1` + UI smoke.
 
+**Catatan implementasi (27 Desember 2026):**
+
+- Spesifikasi rinci yang disetujui: [`docs/modul-karyawan/pengelolaan-karyawan.md`](modul-karyawan/pengelolaan-karyawan.md)
+  (K1–K8 memakai default).
+- **K1:** pengakhiran langsung efektif (`approval_status = 'approved'`), tanpa
+  antrean persetujuan; endpoint approve/reject dan pemakaian
+  `employee.termination.approve` tidak dibuat.
+- **K2:** `end_date` periode saat pengakhiran = akhir `pay_periods` yang memuat
+  tanggal efektif (fallback akhir bulan); `actual_end = effective_date`;
+  `employment_status`/`change_reason` diisi `termination_type`.
+- **K3:** pengangkatan/demosi/rekrut ulang menulis kontrak baru dan menutup
+  kontrak lama; pengakhiran menandai kontrak berjalan `terminated`
+  (`is_latest` tetap 1); batal pengakhiran memulihkan status kontrak.
+- **K4:** koreksi (`PUT /employees/{id}/work-histories/{hid}`) dan hapus periode
+  (`DELETE`) memakai izin `employee.movement` U/D; rekrutmen baru, tambah
+  periode lampau (`historical`), dan inline edit cepat ditunda.
+- **K5:** tanpa kolom `periode_aktif`; periode terbuka = `end_date IS NULL`.
+- **K6:** lima tombol pengakhiran di UI (Resign, PHK, Pensiun, Habis Kontrak,
+  Meninggal); `other` tetap diterima API.
+- **K7:** migrasi `0122_employee_management.sql` menambah
+  `employee_terminations.previous_employment_status` dan mengganti unique
+  index pengakhiran approved menjadi per periode kerja (`work_history_id`)
+  agar pengakhiran setelah rekrut ulang tidak tertahan index lama.
+- **K8:** `salary_grades` ditambahkan di `/core/employees/form-options`.
+- Endpoint tambahan dari analisis aplikasi lama: `POST /employees/{id}/rehire`
+  dan `GET /core/employee-terminations`; daftar manajemen
+  `GET /core/employees/management` memakai filter periode terakhir di work base
+  (dalam akses akun), pencarian, urut whitelist, dan paginasi server.
+- Bukti: [`verifikasi.md`](verifikasi.md) §19 (`employee-management-smoke.ps1`
+  43 OK; `employee-management-ui-smoke.mjs` 10 OK).
+
 ---
 
 ### Item 3 — Group Karyawan
@@ -1005,7 +1037,7 @@ jejak pergerakan.
 
 **Langkah:**
 
-1. Migrasi `0122`: katalog + matriks izin `employee.workgroup`.
+1. Migrasi `0123`: katalog + matriks izin `employee.workgroup`.
 2. Backend: baca papan (bagian, pekerjaan, work base, karyawan); pindah
    pekerjaan antar bagian; pindah karyawan antar pekerjaan; ganti nama.
 3. Frontend: `UiKanban` dipakai ulang; dua tab; staging + konfirmasi.
@@ -1036,7 +1068,7 @@ jejak pergerakan.
 
 **Langkah:**
 
-1. Migrasi `0123`: bangun ulang kontrak, backfill work history, hitung ulang
+1. Migrasi `0124`: bangun ulang kontrak, backfill work history, hitung ulang
    `is_latest`/status.
 2. Backend: daftar + statistik + filter; riwayat; CRUD; expired; cetak HTML;
    impor/ekspor CSV.
@@ -1069,7 +1101,7 @@ berkelompok batch.
 
 **Langkah:**
 
-1. Migrasi `0124`: batch + kompensasi; impor 110; pemetaan label; izin
+1. Migrasi `0125`: batch + kompensasi; impor 110; pemetaan label; izin
    cetak/ekspor.
 2. Backend: daftar kandidat per periode + statistik; upsert nominal; batch
    CRUD; tandai bayar/batal; cetak/ekspor.
@@ -1100,7 +1132,7 @@ efektif, impor/ekspor.
 
 **Langkah:**
 
-1. Migrasi `0125`: bangun ulang/impor `employee_salaries`; izin ekspor.
+1. Migrasi `0126`: bangun ulang/impor `employee_salaries`; izin ekspor.
 2. Backend: daftar per work base (termasuk "Belum diisi"), riwayat, CRUD,
    impor/ekspor CSV.
 3. Frontend: `UiMoneyInput`; halaman daftar, form, detail riwayat, impor; tab
@@ -1209,12 +1241,12 @@ terbaru), keluarga 211, terminasi 16 disetujui, gaji 211, kompensasi 110, grup
 | # | Item | Status | Migrasi | Bukti |
 |---|---|---|---|---|
 | 1 | Daftar Karyawan | ✅ selesai 4 Des 2026 | `0120` | `verifikasi.md` §15 |
-| 2 | Pengelolaan Karyawan | ⬜ belum | — | — |
+| 2 | Pengelolaan Karyawan | ✅ selesai 27 Des 2026 | `0122` | `verifikasi.md` §19 |
 | 3 | Group Karyawan | ⬜ belum | `0121` | — |
-| 4 | Kelompok Kerja | ⬜ belum | `0122` | — |
-| 5 | Kontrak Kerja | ⬜ belum | `0123` | — |
-| 6 | Kompensasi | ⬜ belum | `0124` | — |
-| 7 | Gaji Karyawan | ⬜ belum | `0125` | — |
+| 4 | Kelompok Kerja | ⬜ belum | `0123` | — |
+| 5 | Kontrak Kerja | ⬜ belum | `0124` | — |
+| 6 | Kompensasi | ⬜ belum | `0125` | — |
+| 7 | Gaji Karyawan | ⬜ belum | `0126` | — |
 
 Legenda: ⬜ belum · 🟡 dikerjakan · ✅ selesai (bukti ada di `verifikasi.md`).
 

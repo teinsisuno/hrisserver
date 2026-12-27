@@ -7,10 +7,14 @@ import { downloadFile } from '@/lib/download'
 import { formatDateShort, initials as nameInitials } from '@/lib/format'
 import { usePermission } from '@/composables/usePermission'
 import { useToast } from '@/composables/useToast'
+import ModalPengakhiran from '../../pengelolaan/components/ModalPengakhiran.vue'
+import ModalRekrutUlang from '../../pengelolaan/components/ModalRekrutUlang.vue'
+import ModalPergerakan from '../../pengelolaan/components/ModalPergerakan.vue'
+import ModalKoreksiPeriode from '../../pengelolaan/components/ModalKoreksiPeriode.vue'
 
 const route = useRoute()
 const router = useRouter()
-const { canUpdate, canCreate, canDelete } = usePermission()
+const { canUpdate, canCreate, canDelete, canView } = usePermission()
 const toast = useToast()
 
 const employeeID = Number(route.params.id)
@@ -21,8 +25,36 @@ const options = ref({ references: {}, family_relations: [], document_types: [] }
 const families = ref([])
 const documents = ref([])
 const histories = ref([])
+const terminations = ref([])
 const tabLoading = reactive({ keluarga: false, dokumen: false, riwayat: false })
 const tabLoaded = reactive({ keluarga: false, dokumen: false, riwayat: false })
+
+const AKSI_PENGAKHIRAN = [
+  { key: 'resign', label: 'Resign', type: 'resign', icon: 'bx-log-out' },
+  { key: 'fired', label: 'PHK', type: 'fired', icon: 'bx-user-x' },
+  { key: 'retirement', label: 'Pensiun', type: 'retirement', icon: 'bx-time-five' },
+  { key: 'contract_end', label: 'Habis Kontrak', type: 'contract_end', icon: 'bx-calendar-x' },
+  { key: 'death', label: 'Meninggal', type: 'death', icon: 'bx-plus-medical' },
+]
+
+const AKSI_PERGERAKAN = [
+  { key: 'promotion', label: 'Promosi', reason: 'promotion', icon: 'bx-trending-up' },
+  { key: 'demotion', label: 'Demosi', reason: 'demotion', icon: 'bx-trending-down' },
+  { key: 'mutation', label: 'Mutasi', reason: 'mutation', icon: 'bx-shuffle' },
+  { key: 'rotation', label: 'Rotasi', reason: 'rotation', icon: 'bx-refresh' },
+  { key: 'transfer', label: 'Transfer', reason: 'transfer', icon: 'bx-buildings' },
+  { key: 'appointment', label: 'Pengangkatan', reason: 'appointment', icon: 'bx-up-arrow-alt' },
+]
+
+const terminationModal = reactive({ open: false, type: '' })
+const rehireModal = reactive({ open: false })
+const movementModal = reactive({ open: false, reason: '' })
+const correctionModal = reactive({ open: false, period: null })
+const deleteTarget = ref(null)
+const deleteSaving = ref(false)
+const cancelTarget = ref(null)
+const cancelSaving = ref(false)
+const terminationMenuOpen = ref(false)
 
 const tabs = computed(() => [
   { key: 'riwayat', label: 'Riwayat Pekerjaan', icon: 'bx-history', count: detail.value?.stats?.histories ?? 0 },
@@ -89,20 +121,26 @@ function tenureLabel(start) {
   return parts.join(' ') || '0 hari'
 }
 
-const historyColumns = [
-  { key: 'work_base', label: 'Base Kerja', sortValue: (row) => row.work_base_name || '' },
-  { key: 'position', label: 'Jabatan', sortValue: (row) => row.position_name || '' },
-  { key: 'department', label: 'Bagian', sortValue: (row) => row.department_name || '' },
-  { key: 'employment', label: 'Status', width: 110, sortValue: (row) => referenceLabel('employment_status', row.employment_status) },
-  { key: 'contract_type', label: 'Tipe Kontrak', width: 120, sortValue: (row) => referenceLabel('contract_type', row.contract_type) },
-  { key: 'payroll_cycle', label: 'Siklus Payroll', width: 120, sortValue: (row) => referenceLabel('payroll_cycle', row.payroll_cycle) },
-  { key: 'start_date', label: 'Mulai', width: 110 },
-  { key: 'end_date', label: 'Berakhir', width: 110 },
-  { key: 'actual_end', label: 'Actual End', width: 110 },
-  { key: 'tenure_start_date', label: 'Acuan Masa Kerja', width: 130 },
-  { key: 'change_reason', label: 'Alasan', width: 140, sortValue: (row) => referenceLabel('change_reason', row.change_reason) },
-  { key: 'active', label: 'Periode Aktif', width: 110, sortValue: (row) => (row.end_date ? 'Nonaktif' : 'Aktif') },
-]
+const historyColumns = computed(() => {
+  const columns = [
+    { key: 'work_base', label: 'Base Kerja', sortValue: (row) => row.work_base_name || '' },
+    { key: 'position', label: 'Jabatan', sortValue: (row) => row.position_name || '' },
+    { key: 'department', label: 'Bagian', sortValue: (row) => row.department_name || '' },
+    { key: 'employment', label: 'Status', width: 110, sortValue: (row) => referenceLabel('employment_status', row.employment_status) },
+    { key: 'contract_type', label: 'Tipe Kontrak', width: 120, sortValue: (row) => referenceLabel('contract_type', row.contract_type) },
+    { key: 'payroll_cycle', label: 'Siklus Payroll', width: 120, sortValue: (row) => referenceLabel('payroll_cycle', row.payroll_cycle) },
+    { key: 'start_date', label: 'Mulai', width: 110 },
+    { key: 'end_date', label: 'Berakhir', width: 110 },
+    { key: 'actual_end', label: 'Actual End', width: 110 },
+    { key: 'tenure_start_date', label: 'Acuan Masa Kerja', width: 130 },
+    { key: 'change_reason', label: 'Alasan', width: 140, sortValue: (row) => referenceLabel('change_reason', row.change_reason) },
+    { key: 'active', label: 'Periode Aktif', width: 110, sortValue: (row) => (row.end_date ? 'Nonaktif' : 'Aktif') },
+  ]
+  if (canUpdate('employee.movement') || canDelete('employee.movement')) {
+    columns.push({ key: 'actions', label: '', width: 96, align: 'center', sortable: false })
+  }
+  return columns
+})
 
 const referenceLabel = (group, code) => {
   if (!code) return '—'
@@ -111,7 +149,25 @@ const referenceLabel = (group, code) => {
   const item = entries.find((entry) => entry.code === code)
     ?? entries.find((entry) => String(entry.code).toLowerCase() === lower)
     ?? entries.find((entry) => String(entry.label).trim().toLowerCase() === lower)
-  return item?.label ?? code
+  if (item) return item.label
+  if (group === 'employment_status' || group === 'change_reason') {
+    const terminationItem = (options.value.references?.termination_type ?? []).find((entry) => entry.code === code)
+    if (terminationItem) return terminationItem.label
+  }
+  return code
+}
+
+const latestPeriod = computed(() => histories.value[0] ?? null)
+const activeTermination = computed(() => {
+  const period = latestPeriod.value
+  if (!period || !period.end_date) return null
+  return terminations.value.find((row) => row.work_history_id === period.id) ?? null
+})
+const sudahTetap = computed(() => detail.value?.placement?.employment_status === 'permanent')
+
+function pergerakanDisabled(aksi) {
+  if (!detail.value?.is_active) return true
+  return aksi.reason === 'appointment' && sudahTetap.value
 }
 
 const contractStatus = computed(() => {
@@ -152,7 +208,15 @@ async function loadTab(tab) {
   try {
     if (tab === 'keluarga') families.value = await api.get(`/core/employees/${employeeID}/families`)
     if (tab === 'dokumen') documents.value = await api.get(`/core/employees/${employeeID}/documents`)
-    if (tab === 'riwayat') histories.value = await api.get(`/core/employees/${employeeID}/work-histories`)
+    if (tab === 'riwayat') {
+      const requests = [api.get(`/core/employees/${employeeID}/work-histories`)]
+      requests.push(canView('employee.termination')
+        ? api.get(`/core/employees/${employeeID}/terminations`)
+        : Promise.resolve([]))
+      const [historyRows, terminationRows] = await Promise.all(requests)
+      histories.value = historyRows
+      terminations.value = terminationRows
+    }
     tabLoaded[tab] = true
   } catch (cause) {
     toast.error(cause?.message || 'Gagal memuat data karyawan.')
@@ -162,6 +226,123 @@ async function loadTab(tab) {
 }
 
 watch(activeTab, (tab) => loadTab(tab))
+
+async function refreshEmployee() {
+  try {
+    const [data, opts] = await Promise.all([
+      api.get(`/core/employees/${employeeID}`),
+      api.get('/core/employees/form-options'),
+    ])
+    detail.value = data
+    options.value = opts
+  } catch {
+    // Data lama dibiarkan tampil; kegagalan muat ulang sudah ditangani aksi.
+  }
+}
+
+async function reloadRiwayat() {
+  tabLoaded.riwayat = true
+  const requests = [api.get(`/core/employees/${employeeID}/work-histories`)]
+  requests.push(canView('employee.termination')
+    ? api.get(`/core/employees/${employeeID}/terminations`)
+    : Promise.resolve([]))
+  try {
+    const [historyRows, terminationRows] = await Promise.all(requests)
+    histories.value = historyRows
+    terminations.value = terminationRows
+  } catch (cause) {
+    toast.error(cause?.message || 'Gagal memuat ulang riwayat pekerjaan.')
+  }
+}
+
+async function refreshAfterChange() {
+  await Promise.all([refreshEmployee(), reloadRiwayat()])
+}
+
+function openTermination(aksi) {
+  terminationMenuOpen.value = false
+  terminationModal.type = aksi.type
+  terminationModal.open = true
+}
+
+async function onTerminationSuccess() {
+  terminationModal.open = false
+  terminationModal.type = ''
+  await refreshAfterChange()
+}
+
+function openRehire() {
+  rehireModal.open = true
+}
+
+async function onRehireSuccess() {
+  rehireModal.open = false
+  await refreshAfterChange()
+}
+
+function openMovement(aksi) {
+  movementModal.reason = aksi.reason
+  movementModal.open = true
+}
+
+async function onMovementSuccess() {
+  movementModal.open = false
+  movementModal.reason = ''
+  await refreshAfterChange()
+}
+
+function openCorrection(period) {
+  correctionModal.period = period
+  correctionModal.open = true
+}
+
+async function onCorrectionSuccess() {
+  correctionModal.open = false
+  correctionModal.period = null
+  await refreshAfterChange()
+}
+
+async function confirmDeletePeriod() {
+  if (!deleteTarget.value) return
+  deleteSaving.value = true
+  try {
+    await api.delete(`/core/employees/${employeeID}/work-histories/${deleteTarget.value.id}`)
+    toast.success('Periode kerja berhasil dihapus.')
+    deleteTarget.value = null
+    await refreshAfterChange()
+  } catch (cause) {
+    toast.error(cause?.message || 'Gagal menghapus periode kerja.')
+  } finally {
+    deleteSaving.value = false
+  }
+}
+
+async function confirmCancelTermination() {
+  if (!cancelTarget.value) return
+  cancelSaving.value = true
+  try {
+    await api.delete(`/core/employee-terminations/${cancelTarget.value.id}`)
+    toast.success('Pengakhiran dibatalkan.')
+    cancelTarget.value = null
+    await refreshAfterChange()
+  } catch (cause) {
+    toast.error(cause?.message || 'Gagal membatalkan pengakhiran.')
+  } finally {
+    cancelSaving.value = false
+  }
+}
+
+const deleteMessage = computed(() => {
+  if (!deleteTarget.value) return ''
+  const start = formatDateShort(deleteTarget.value.start_date)
+  const end = deleteTarget.value.end_date ? formatDateShort(deleteTarget.value.end_date) : 'berjalan'
+  return `Hapus periode ${start} – ${end}? Periode yang sudah punya kontrak, pengakhiran, atau payroll akan ditolak server.`
+})
+
+const cancelMessage = computed(() => {
+  if (!cancelTarget.value) return ''
+  return `Batalkan pengakhiran ${cancelTarget.value.termination_type_label ?? ''} efektif ${formatDateShort(cancelTarget.value.effective_date)}? Karyawan kembali berstatus aktif dan periode terakhirnya dibuka menjadi periode berjalan. Catatan pengakhirannya dihapus (masih bisa dipulihkan dari database).`
+})
 
 /* ------------------------------------------------------------- keluarga -- */
 
@@ -305,7 +486,7 @@ onMounted(loadDetail)
 </script>
 
 <template>
-  <div class="ui-page">
+  <div class="ui-page" @click="terminationMenuOpen = false">
     <UiPageHeader title="Profil Karyawan" :subtitle="detail ? `${detail.employee_code} · ${detail.name}` : 'Memuat…'">
       <template #actions>
         <UiButton variant="secondary" size="sm" @click="router.push('/admin/employee/daftar-karyawan')">Kembali</UiButton>
@@ -317,6 +498,43 @@ onMounted(loadDetail)
           label="Ubah"
           size="sm"
           @click="router.push(`/admin/employee/daftar-karyawan/${employeeID}/ubah`)"
+        />
+        <div
+          v-if="detail && canCreate('employee.termination') && detail.is_active && !activeTermination"
+          class="ui-pop-anchor"
+          @click.stop
+        >
+          <UiActionButton
+            resource="employee.termination"
+            action="create"
+            icon="bx-log-out"
+            label="Pengakhiran"
+            variant="danger"
+            size="sm"
+            @click="terminationMenuOpen = !terminationMenuOpen"
+          />
+          <div class="ui-pop ui-pop--right ui-pop--w-sm" :class="{ 'is-open': terminationMenuOpen }">
+            <div class="ui-menu__label">Pengakhiran masa kerja</div>
+            <button
+              v-for="aksi in AKSI_PENGAKHIRAN"
+              :key="aksi.key"
+              type="button"
+              class="ui-menu__item is-danger"
+              @click="openTermination(aksi)"
+            >
+              <UiIcon :name="aksi.icon" />
+              {{ aksi.label }}
+            </button>
+          </div>
+        </div>
+        <UiActionButton
+          v-if="detail && !detail.is_active && canCreate('employee.movement') && canCreate('employee.contract') && canView('employee')"
+          resource="employee.movement"
+          action="create"
+          icon="bx-user-plus"
+          label="Rekrut Ulang"
+          size="sm"
+          @click="openRehire"
         />
       </template>
     </UiPageHeader>
@@ -468,6 +686,52 @@ onMounted(loadDetail)
       </UiCard>
 
       <UiCard v-else-if="activeTab === 'riwayat'">
+        <div v-if="activeTermination" class="dom-termination-banner">
+          <div class="dom-termination-banner__body">
+            <UiIcon name="bx-log-out" />
+            <div>
+              <p class="ui-cell-strong">
+                Pengakhiran kerja tercatat: {{ activeTermination.termination_type_label || activeTermination.termination_type }}
+              </p>
+              <p class="ui-text-xs">
+                Efektif {{ formatDateShort(activeTermination.effective_date) }} (hari kerja terakhir) — periode terakhir tertutup pada tanggal itu sehingga karyawan berstatus nonaktif.
+                <span v-if="activeTermination.reason">Alasan: {{ activeTermination.reason }}.</span>
+              </p>
+            </div>
+          </div>
+          <UiActionButton
+            v-if="canDelete('employee.termination')"
+            resource="employee.termination"
+            action="delete"
+            icon="bx-undo"
+            label="Batalkan Pengakhiran"
+            variant="secondary"
+            size="sm"
+            @click="cancelTarget = activeTermination"
+          />
+        </div>
+
+        <div class="ui-table-toolbar">
+          <span class="ui-text-sm">Riwayat Pekerjaan ({{ histories.length }} periode)</span>
+          <span class="ui-table-toolbar__spacer" />
+          <div v-if="canCreate('employee.movement')" class="dom-inline">
+            <UiButton
+              v-for="aksi in AKSI_PERGERAKAN"
+              :key="aksi.key"
+              variant="secondary"
+              size="sm"
+              :disabled="pergerakanDisabled(aksi)"
+              :title="aksi.reason === 'appointment' && sudahTetap
+                ? 'Status karyawan ini sudah Tetap — tidak ada pengangkatan yang tersedia.'
+                : undefined"
+              @click="openMovement(aksi)"
+            >
+              <UiIcon :name="aksi.icon" />
+              {{ aksi.label }}
+            </UiButton>
+          </div>
+        </div>
+
         <div v-if="tabLoading.riwayat" class="ui-empty"><div class="ui-spinner" /></div>
         <UiDataTable
           v-else
@@ -493,8 +757,33 @@ onMounted(loadDetail)
           <template #cell:active="{ row }">
             <UiBadge :variant="row.end_date ? 'neutral' : 'success'">{{ row.end_date ? 'Nonaktif' : 'Aktif' }}</UiBadge>
           </template>
+          <template #cell:actions="{ row }">
+            <div class="dom-row-actions">
+              <UiActionButton
+                v-if="canUpdate('employee.movement')"
+                resource="employee.movement"
+                action="update"
+                icon="bx-edit"
+                icon-only
+                size="sm"
+                variant="ghost"
+                title="Koreksi periode"
+                @click="openCorrection(row)"
+              />
+              <UiActionButton
+                v-if="canDelete('employee.movement')"
+                resource="employee.movement"
+                action="delete"
+                icon="bx-trash"
+                icon-only
+                size="sm"
+                variant="ghost"
+                title="Hapus periode"
+                @click="deleteTarget = row"
+              />
+            </div>
+          </template>
         </UiDataTable>
-        <p class="ui-text-xs dom-form-actions">Pergerakan dan pengakhiran dikerjakan pada item Pengelolaan Karyawan.</p>
       </UiCard>
     </template>
     <UiModal :open="family.open" :title="family.item ? 'Ubah anggota keluarga' : 'Tambah anggota keluarga'" size="lg" :closeable="!family.saving" @close="family.open = false">
@@ -582,6 +871,57 @@ onMounted(loadDetail)
       :loading="documentConfirm.saving"
       @close="documentConfirm.open = false"
       @confirm="removeDocument"
+    />
+
+    <ModalPengakhiran
+      :open="terminationModal.open"
+      :employee="detail"
+      :termination-type="terminationModal.type"
+      :options="options"
+      @close="terminationModal.open = false"
+      @success="onTerminationSuccess"
+    />
+    <ModalRekrutUlang
+      :open="rehireModal.open"
+      :employee="detail"
+      :options="options"
+      @close="rehireModal.open = false"
+      @success="onRehireSuccess"
+    />
+    <ModalPergerakan
+      :open="movementModal.open"
+      :employee="detail"
+      :reason="movementModal.reason"
+      :options="options"
+      @close="movementModal.open = false"
+      @success="onMovementSuccess"
+    />
+    <ModalKoreksiPeriode
+      :open="correctionModal.open"
+      :employee-id="employeeID"
+      :period="correctionModal.period"
+      :options="options"
+      @close="correctionModal.open = false"
+      @success="onCorrectionSuccess"
+    />
+    <UiConfirmDialog
+      :open="!!deleteTarget"
+      title="Hapus periode kerja?"
+      :message="deleteMessage"
+      confirm-label="Hapus"
+      :loading="deleteSaving"
+      @close="deleteTarget = null"
+      @confirm="confirmDeletePeriod"
+    />
+    <UiConfirmDialog
+      :open="!!cancelTarget"
+      title="Batalkan Pengakhiran"
+      :message="cancelMessage"
+      confirm-label="Batalkan Pengakhiran"
+      :danger="false"
+      :loading="cancelSaving"
+      @close="cancelTarget = null"
+      @confirm="confirmCancelTermination"
     />
   </div>
 </template>

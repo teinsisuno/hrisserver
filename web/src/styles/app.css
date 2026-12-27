@@ -1654,3 +1654,42 @@ button.dm-day:hover { border-color: var(--brand); box-shadow: var(--shadow-1); }
   font-size: var(--fs-sm);
   color: var(--ink);
 }
+
+/* --------------------------------------------------- pengelolaan karyawan --- */
+.dom-form-stack { display: flex; flex-direction: column; gap: 14px; }
+.dom-form-section {
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-md);
+}
+.dom-form-section-title {
+  margin: 0 0 10px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-strong);
+}
+.dom-money-input { position: relative; }
+.dom-money-input > span {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+.dom-money-input > input { padding-left: 34px; }
+.dom-status-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.dom-termination-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--danger-soft);
+  background: var(--danger-soft);
+  color: var(--ink-strong);
+}
+.dom-termination-banner__body { display: flex; align-items: flex-start; gap: 8px; }
+.dom-termination-banner__body .bx { font-size: 18px; color: var(--danger); margin-top: 2px; }

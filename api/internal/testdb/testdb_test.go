@@ -8,14 +8,14 @@ func TestMigrationsApplyAndAreIdempotent(t *testing.T) {
 	if err := env.DB.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 19 {
-		t.Fatalf("migrasi terpasang = %d, mau 19", n)
+	if n != 20 {
+		t.Fatalf("migrasi terpasang = %d, mau 20", n)
 	}
 	res, err := runMigrationsForTest(t, env)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Applied != 0 || res.Skipped != 19 {
+	if res.Applied != 0 || res.Skipped != 20 {
 		t.Fatalf("jalan kedua harus melewati semua: %+v", res)
 	}
 }

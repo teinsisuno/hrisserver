@@ -94,6 +94,12 @@ const definitions = [
         to: '/admin/employee/daftar-karyawan',
         resource: 'employee',
       },
+      {
+        title: 'Pengelolaan Karyawan',
+        icon: 'bx-transfer-alt',
+        to: '/admin/employee/pengelolaan',
+        resource: 'employee.movement',
+      },
     ],
   },
   {

@@ -80,6 +80,12 @@ export default [
         meta: { title: 'Profil Karyawan', resource: 'employee' },
       },
       {
+        path: 'employee/pengelolaan',
+        name: 'core.employee.management',
+        component: () => import('@/pages/admin/employee/pengelolaan/index.vue'),
+        meta: { title: 'Pengelolaan Karyawan', resource: 'employee.movement' },
+      },
+      {
         path: 'employee/daftar-karyawan/:id/ubah',
         name: 'core.employee.edit',
         component: () => import('@/pages/admin/employee/daftar-karyawan/[id]/ubah.vue'),

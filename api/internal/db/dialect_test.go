@@ -196,7 +196,7 @@ func TestMigrationsArePostgreSQL(t *testing.T) {
 			}
 		}
 	}
-	if scanned != 19 {
-		t.Errorf("jumlah migrasi = %d, mau 19", scanned)
+	if scanned != 20 {
+		t.Errorf("jumlah migrasi = %d, mau 20", scanned)
 	}
 }

@@ -844,3 +844,88 @@ Bukti yang dijalankan:
 
 Belum diverifikasi di mesin ini: jendela WebView2 nyata mode `client` (sama dengan catatan §17);
 jalur `client` memakai `defaultStartDB` yang sama dengan server sehingga deteksi `pgsql/` berlaku identik.
+
+---
+
+## 19. Modul Karyawan — Item 2: Pengelolaan Karyawan (27 Desember 2026)
+
+Spesifikasi yang disetujui: [`modul-karyawan/pengelolaan-karyawan.md`](modul-karyawan/pengelolaan-karyawan.md)
+(K1–K8 memakai default). Lingkungan: Windows 10, Go 1.27.1, Node 24.21.0,
+PostgreSQL 17.5 tertanam di dev; database dev berisi migrasi baru (0 karyawan
+sebelum uji, bukan salinan produksi 241 karyawan).
+
+### 19.1 Perubahan
+
+- Migrasi `0122_employee_management.sql`: `employee_terminations.previous_employment_status`;
+  unique index pengakhiran approved diganti per `work_history_id` (bukan per
+  karyawan) agar siklus kerja setelah rekrut ulang bisa diakhiri lagi.
+- Backend `core/employee`: `management.go` (`GET /core/employees/management`),
+  `movements.go` (`POST /employees/{id}/movements`, `POST /employees/{id}/rehire`,
+  `replaceContract`), `terminations.go` (GET/POST/PUT/DELETE pengakhiran,
+  `periodEndTx`, pembatalan), `workhistories.go` (`PUT`/`DELETE` periode),
+  `period_helpers.go` (aturan tanggal/tenure/validasi), `employee.go` (route),
+  `employees.go` (`salary_grades` di form-options).
+- Frontend: halaman `/admin/employee/pengelolaan` + menu sidebar, modal
+  `ModalPengakhiran`, `ModalRekrutUlang`, `ModalPergerakan`,
+  `ModalKoreksiPeriode`; profil karyawan mendapat toolbar Pengakhiran/Rekrut
+  Ulang, banner batal pengakhiran, tombol 6 pergerakan, dan aksi koreksi/hapus
+  di tab Riwayat Pekerjaan.
+
+### 19.2 Tes & build
+
+| Perintah | Hasil nyata |
+|---|---|
+| `cd api && go test ./... -count=1` | Lulus semua paket; termasuk `TestContractEndDateClampsToMonthEnd`, `TestResolveTenureStart`, `TestPeriodFitsEffective`, `TestEndOfMonthAndAddDays`, `TestNullableStringDistinguishesUnsetAndNull`, `TestMigrationsArePostgreSQL` (20 file) |
+| `cd api && go vet ./... && go build ./...` | Lulus |
+| `cd api && go run ./cmd/migrate` (DSN dev) | `terpasang 0122_employee_management.sql (2ms)`, 19 dilewati |
+| `cd api && TEST_DATABASE_DSN=… go test ./internal/testdb ./internal/integration -count=1` | Lulus (schema uji baru, 20 migrasi termasuk `0122`, pengujian HTTP terintegrasi) |
+| `cd web && npm run build` | Lulus (`pengelolaan` dan modal-modal terkompilasi) |
+
+### 19.3 Smoke API — `scripts/verify/employee-management-smoke.ps1`
+
+**Hasil: 43 lulus, 0 gagal** (dijalankan terhadap server dev port 8071 yang
+memakai PostgreSQL tertanam dev):
+
+| Kelompok | Yang dibuktikan |
+|---|---|
+| Izin & validasi | tanpa sesi 401; tanpa `work_base_id` 422 |
+| Daftar manajemen | buat bagian/jabatan/karyawan uji; pencarian menemukan baris; tipe kontrak terbaca; urut status server; dashboard 200 |
+| Pergerakan | promosi 201; periode lama ditutup sehari sebelum; tenure diteruskan; tanggal sama dengan mulai 422; pengangkatan tanpa tipe kontrak 422; pengangkatan lengkap 201 dan kontrak PKWTT aktif |
+| Pengakhiran & batal | pengakhiran 201; karyawan nonaktif; status periode menjadi jenis pengakhiran; `actual_end` = tanggal efektif; `end_date` = akhir bulan (tanpa pay_period); terminasi approved; daftar menampilkan status keluar; kontrak `terminated`; pengakhiran kedua 422; batal 200; karyawan aktif kembali; status periode dipulihkan; periode dibuka lagi; kontrak kembali `active` |
+| Pengakhiran ulang & rekrut ulang | pengakhiran 201 di siklus baru; rekrut ulang 201; periode `rehire`; tenure direset; karyawan aktif tanpa status keluar; kontrak rehire berlaku sampai 2028-02-01; rekrut ulang karyawan aktif 422 |
+| Koreksi & hapus | koreksi catatan 200; koreksi tanpa perubahan 422; koreksi tanggal periode berkontrak 422; hapus periode berjalan 422 |
+
+Pemeriksaan tambahan lewat skrip HTTP ad-hoc (di luar skrip di atas):
+`GET /core/employee-terminations` 200 + paginasi, `PUT /core/employee-terminations/{tid}`
+mengubah tanggal efektif dan menyelaraskan periode terkait, pengakhiran setelah
+rekrut ulang lolos dengan index baru, dan pembatalan pengakhiran setelah rekrut
+ulang memulihkan status kontrak. Data uji (3 karyawan, 4 bagian/jabatan) sudah
+dibersihkan manual dari database dev setelah uji; hitungan kembali 0 karyawan.
+
+### 19.4 Smoke UI — `scripts/verify/employee-management-ui-smoke.mjs`
+
+**Hasil: 10 lulus, 0 gagal**, tanpa console error/request gagal:
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `/admin/employee/pengelolaan` | judul, pita work base, tabel manajemen berisi karyawan, tanpa request gagal |
+| Modal pengakhiran | dropdown baris → pilih Resign → modal berjudul "Pengakhiran: Resign" terbuka |
+| `/admin/employee/daftar-karyawan/detail/{id}?tab=riwayat` | tab Riwayat Pekerjaan termuat, tombol Promosi/Pengangkatan tampil, modal Promosi terbuka |
+
+Screenshot: `docs/screenshots/employee-pengelolaan.png`,
+`docs/screenshots/employee-pengelolaan-modal.png`,
+`docs/screenshots/employee-pengelolaan-riwayat.png`.
+
+### 19.5 Deviasi & batasan yang belum terverifikasi di mesin ini
+
+| Hal | Keterangan |
+|---|---|
+| K1 | Pengakhiran langsung `approved` tanpa antrean; endpoint approve/reject tidak dibangun; `employee.termination.approve` belum dipakai |
+| K2 | `end_date` = akhir `pay_periods` yang memuat tanggal efektif, fallback akhir bulan; `actual_end` = tanggal efektif |
+| K3 | Kontrak berjalan ditandai `terminated` dengan `is_latest` tetap 1 (tidak ada kontrak pengganti); kolom `duration_months`/`version` tetap menyusul item 5 |
+| K4 | Rekrutmen Baru, Tambah Periode Lampau (`historical`), dan inline edit cepat belum dibuat; koreksi/hapus memakai izin `employee.movement` U/D |
+| K5 | Tanpa `periode_aktif`; periode terbuka = `end_date IS NULL` (unique index parsial) |
+| Index terminasi | Unique index approved lama per karyawan diganti per `work_history_id` di `0122`; diperlukan karena rekrut ulang menyimpan pengakhiran lama |
+| Data produksi | Smoke dijalankan pada database dev yang kosong (0 karyawan); regresi hitungan 241 karyawan / 225 aktif / dashboard produksi belum dijalankan ulang di mesin ini — jalankan smoke yang sama terhadap salinan PostgreSQL produksi |
+| UI modal lain | Modal Rekrut Ulang dan Koreksi Periode terkompilasi dan dipakai di alur, tetapi interaksi buka-simpan belum diotomatisasi di UI smoke; endpoint-nya lulus smoke API |
+| Demosi | Aturan backend sama dengan pengangkatan (`replaceContract`), tetapi jalur demosi belum punya kasus di smoke API |
