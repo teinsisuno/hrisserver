@@ -11,6 +11,10 @@ Dua engine berbagi satu proses dan satu database, dipisahkan oleh path:
 
 Engine **tidak** dikirim lewat header. Path adalah otoritas.
 
+Kontrak ini berlaku sama untuk kedua mode binary (`hris server` dan `hris client`); di mode
+klien, basis URL tetap loopback `http://127.0.0.1:<APP_PORT>`. Database di belakangnya adalah
+PostgreSQL (tertanam per node, atau eksternal untuk server bila `PG_EMBEDDED=false`).
+
 ## Bentuk respons
 
 ```jsonc
@@ -302,7 +306,7 @@ Contoh `GET /core/setting/instance` (diringkas):
 {
   "data": {
     "instance": {
-      "key": "KSM@127.0.0.1:3306/hris",
+      "key": "KSM@127.0.0.1:5432/hris",
       "branch_code": "KSM",
       "company_name": "PT KEMILAU SURYA MANDIRI",
       "branch_name": "KSM MAJALENGKA",
@@ -320,10 +324,10 @@ Contoh `GET /core/setting/instance` (diringkas):
       "server_time": "2026-11-30 09:06:09", "session_ttl_hours": 12
     },
     "database": {
-      "name": "hris", "server": "8.4.9", "tables": 22, "migrations": 9,
-      "latest_migration": { "version": "0080_branch_profile.sql", "applied_at": "2026-11-30 08:53" },
+      "name": "hris", "server": "17.5", "tables": 22, "migrations": 19,
+      "latest_migration": { "version": "0121_employee_groups.sql", "applied_at": "2026-12-17 21:00" },
       "recent_migrations": [
-        { "version": "0080_branch_profile.sql", "applied_at": "2026-11-30 08:53" }
+        { "version": "0121_employee_groups.sql", "applied_at": "2026-12-17 21:00" }
       ]
     },
     "storage": {
@@ -664,6 +668,14 @@ Bentuk payload tambah:
 Belum ada endpoint. Grup `/api/v1/supervisor/*` sudah memasang guard
 (`RequireAuth` → `RequireEngine("supervisor")`), sehingga user tanpa akses
 supervisor ditolak `403 engine_forbidden`. Modul audit dipasang pada fase F5.
+
+## Protokol antar-node (belum tersedia)
+
+Endpoint `/api/v1/sync/*` (pair, push, pull, bootstrap, blob, conflicts, upgrade-check) adalah
+protokol sinkron klien ↔ server, bukan endpoint engine core/supervisor: autentikasinya device
+token (bukan cookie sesi) dan otorisasinya memeriksa ulang RBAC aktor per tabel. Belum
+diimplementasikan (fase P2–P4); rencana kontraknya ada di
+[`desain-klien-server.md`](desain-klien-server.md) §5.4–§5.6.
 
 ## Statis
 

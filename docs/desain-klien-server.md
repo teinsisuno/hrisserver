@@ -6,8 +6,10 @@ penuh tanpa jaringan, sinkronisasi dua arah pull/push, penyimpanan PostgreSQL te
 instalasi Linux/Windows yang memilih mode, dan pembaruan otomatis dari server updater
 sendiri di `https://uptd-apps.tein.my.id`.
 
-**Status:** disetujui arahnya pada sesi 18 Desember 2026; belum ada kode yang mengikuti
-dokumen ini.
+**Status:** disetujui arahnya pada sesi 18 Desember 2026. **P0 (migrasi PostgreSQL) dan
+P1 (PostgreSQL tertanam & binary dua mode) sudah dikerjakan** — bukti di
+[`verifikasi.md`](verifikasi.md) §16–§17; ringkasan di [`arsitektur.md`](arsitektur.md) §8.1.
+P2–P6 belum.
 **Ukuran:** proyek besar. Fondasi PostgreSQL harus selesai sebelum mesin sinkronisasi
 dibangun.
 
@@ -620,6 +622,10 @@ Satu bundel rilis berisi: binary Go (server/client), aset web Vue, binary Postgr
 tertanam + skrip inisialisasi, sertifikat/contoh konfigurasi, installer. Mode dipilih
 saat instalasi; installer hanya memasang artefak & registrasi yang relevan dengan mode.
 
+> Bundel dasar (binary `hris`, `web/dist`, `scripts/db`, dan runtime PostgreSQL di `api/pgsql`)
+> sudah disusun `go run ./cmd/bundle` untuk kedua mode; aplikasi mendeteksi `pgsql/` di samping
+> binary otomatis, tanpa unduhan internet. Installer, layanan OS, dan backup tetap P5.
+
 **Windows (`.exe` installer):**
 
 - Halaman pilih mode: **Server** atau **Klien**.
@@ -701,15 +707,15 @@ saat instalasi; installer hanya memasang artefak & registrasi yang relevan denga
 Urutan ini menjaga agar pekerjaan berisiko (ganti database) selesai dan terbukti
 sebelum di atasnya dibangun sync. Setiap fase punya bukti uji.
 
-| Fase | Isi | Kriteria selesai |
-|---|---|---|
-| **P0 Migrasi PostgreSQL** | Ganti driver ke `pgx`, tulis ulang 19 migrasi & seluruh query modul, `cmd/mysql2pg` untuk data lama, perbarui tes/skrip verifikasi | Semua tes Go lulus di PostgreSQL; smoke API/UI F0–F4 lulus; data MySQL lama (7 akun + master yang ada) pindah utuh dengan ID & hash sama; tidak ada sisa sintaks MySQL |
-| **P1 PostgreSQL tertanam & satu binary** | Runtime PG tertanam (start/stop/migrasi otomatis, listen lokal), subperintah `server`/`client`, konfigurasi mode, folder data, jendela WebView klien, server headless | Windows/Linux: installer/dev start kedua mode; server berjalan tanpa jendela dan melayani web; klien membuka UI di jendela WebView dengan PG lokal; tanpa MySQL/Postgres eksternal terpasang |
-| **P2 Fondasi sync & pairing** | Skema `sync_*`, ID global node_id, kolom `rev` + trigger + outbox/changelog, TLS + pairing + node_id, bootstrap snapshot, kebijakan tabel + RBAC push | Klien pair ke server → dapat node_id unik & snapshot; ID buatan klien & server tidak bentrok (tes dua instance PG tertanam); push/pull batch dasar untuk satu tabel uji; aktor tanpa izin ditolak server; data core & sup_* tersinkron |
-| **P3 Sinkron penuh** | Semua tabel tersinkron + kebijakan RBAC per tabel + urutan dependensi, grup transaksi atomik, delete/tombstone, penanganan kunci unik bentrok (D14), blob berkas, jadwal + tombol sinkron, status sinkron UI, penolakan/retry | Skenario offline penuh (buat/ubah/hapus di klien, lalu online) tersinkron ke server & klien lain; grup multi-baris diterapkan utuh (tidak pernah separuh); record dengan kunci bentrok ditolak di klien asal dan bisa diperbaiki lalu terkirim; berkas ikut; tombol & jadwal bekerja; tes tabel↔kebijakan memastikan tak ada tabel terlewat |
-| **P4 Konflik & keputusan superadmin** | Deteksi konflik di server (rev: ubah/ubah, hapus/ubah; FK lintas node), `sync_conflicts`, grup ditahan sampai diputus, layar perbandingan & keputusan (web server + dari klien), distribusi hasil keputusan, penanda konflik di klien | Dua sisi mengubah record yang sama offline → muncul 1 konflik berisi kedua versi; superadmin memilih → semua node konvergen ke versi itu; versi lain tetap tercatat; non-superadmin ditolak; perubahan tertunda lain menjadi konflik baru; grup multi-baris tidak diterapkan sebagian selama ada konflik |
-| **P5 Installer & layanan OS** | `.exe` Windows + `install.sh` Linux dengan pilih mode; Windows service autostart; systemd unit; firewall; shortcut; wizard pairing klien; data klien per komputer + instance tunggal; backup lokal harian & `hris restore` | Pasang bersih di Windows (server & klien) → restart Windows → server hidup otomatis & bisa diakses web + klien; pasang bersih Linux server headless via systemd; klien Linux membuka jendela; dua akun OS di satu komputer klien memakai data & `node_id` yang sama dan tidak menyalakan PostgreSQL kedua; restore backup berhasil |
-| **P6 Update otomatis** | Klien updater, kontrak manifest (uji dengan server tiruan lokal), verifikasi tanda tangan/hash, staging + pasang saat restart, backup DB sebelum migrasi, rollback, gerbang `upgrade_required` | Uji dengan updater server tiruan: update sukses kedua mode; hash salah/tanda tangan salah ditolak; update gagal → rollback ke versi lama dengan data utuh; klien versi lama ditahan dari sync dengan pesan jelas |
+| Fase | Isi | Kriteria selesai | Status |
+|---|---|---|---|
+| **P0 Migrasi PostgreSQL** | Ganti driver ke `pgx`, tulis ulang 19 migrasi & seluruh query modul, `cmd/mysql2pg` untuk data lama, perbarui tes/skrip verifikasi | Semua tes Go lulus di PostgreSQL; smoke API/UI F0–F4 lulus; data MySQL lama (7 akun + master yang ada) pindah utuh dengan ID & hash sama; tidak ada sisa sintaks MySQL | ✅ |
+| **P1 PostgreSQL tertanam & satu binary** | Runtime PG tertanam (start/stop/migrasi otomatis, listen lokal), subperintah `server`/`client`, konfigurasi mode, folder data, jendela WebView klien, server headless | Windows/Linux: installer/dev start kedua mode; server berjalan tanpa jendela dan melayani web; klien membuka UI di jendela WebView dengan PG lokal; tanpa MySQL/Postgres eksternal terpasang | ✅ (jendela WebView2 nyata & build Linux belum diverifikasi di mesin pengembangan — lihat `verifikasi.md` §17) |
+| **P2 Fondasi sync & pairing** | Skema `sync_*`, ID global node_id, kolom `rev` + trigger + outbox/changelog, TLS + pairing + node_id, bootstrap snapshot, kebijakan tabel + RBAC push | Klien pair ke server → dapat node_id unik & snapshot; ID buatan klien & server tidak bentrok (tes dua instance PG tertanam); push/pull batch dasar untuk satu tabel uji; aktor tanpa izin ditolak server; data core & sup_* tersinkron | ⬜ |
+| **P3 Sinkron penuh** | Semua tabel tersinkron + kebijakan RBAC per tabel + urutan dependensi, grup transaksi atomik, delete/tombstone, penanganan kunci unik bentrok (D14), blob berkas, jadwal + tombol sinkron, status sinkron UI, penolakan/retry | Skenario offline penuh (buat/ubah/hapus di klien, lalu online) tersinkron ke server & klien lain; grup multi-baris diterapkan utuh (tidak pernah separuh); record dengan kunci bentrok ditolak di klien asal dan bisa diperbaiki lalu terkirim; berkas ikut; tombol & jadwal bekerja; tes tabel↔kebijakan memastikan tak ada tabel terlewat | ⬜ |
+| **P4 Konflik & keputusan superadmin** | Deteksi konflik di server (rev: ubah/ubah, hapus/ubah; FK lintas node), `sync_conflicts`, grup ditahan sampai diputus, layar perbandingan & keputusan (web server + dari klien), distribusi hasil keputusan, penanda konflik di klien | Dua sisi mengubah record yang sama offline → muncul 1 konflik berisi kedua versi; superadmin memilih → semua node konvergen ke versi itu; versi lain tetap tercatat; non-superadmin ditolak; perubahan tertunda lain menjadi konflik baru; grup multi-baris tidak diterapkan sebagian selama ada konflik | ⬜ |
+| **P5 Installer & layanan OS** | `.exe` Windows + `install.sh` Linux dengan pilih mode; Windows service autostart; systemd unit; firewall; shortcut; wizard pairing klien; data klien per komputer + instance tunggal; backup lokal harian & `hris restore` | Pasang bersih di Windows (server & klien) → restart Windows → server hidup otomatis & bisa diakses web + klien; pasang bersih Linux server headless via systemd; klien Linux membuka jendela; dua akun OS di satu komputer klien memakai data & `node_id` yang sama dan tidak menyalakan PostgreSQL kedua; restore backup berhasil | ⬜ |
+| **P6 Update otomatis** | Klien updater, kontrak manifest (uji dengan server tiruan lokal), verifikasi tanda tangan/hash, staging + pasang saat restart, backup DB sebelum migrasi, rollback, gerbang `upgrade_required` | Uji dengan updater server tiruan: update sukses kedua mode; hash salah/tanda tangan salah ditolak; update gagal → rollback ke versi lama dengan data utuh; klien versi lama ditahan dari sync dengan pesan jelas | ⬜ |
 
 P0–P1 adalah gerbang: jangan mulai P2 sebelum kedua mode terbukti berjalan dengan
 PostgreSQL tertanam.

@@ -69,6 +69,11 @@ func Load() (Config, error) {
 		pgPort = parsed
 	}
 
+	binariesDir := strings.TrimSpace(os.Getenv("PG_BINARIES_DIR"))
+	if binariesDir == "" {
+		binariesDir = bundledPGBinariesDir(dataDir)
+	}
+
 	cfg := Config{
 		Env:            env("APP_ENV", "local"),
 		Port:           env("APP_PORT", "8070"),
@@ -84,7 +89,7 @@ func Load() (Config, error) {
 		DataDir:        dataDir,
 		PGEmbedded:     embedded,
 		PGPort:         pgPort,
-		PGBinariesDir:  strings.TrimSpace(os.Getenv("PG_BINARIES_DIR")),
+		PGBinariesDir:  binariesDir,
 		PGUser:         env("PG_USER", "hris"),
 		PGPassword:     env("PG_PASSWORD", "hris_embedded"),
 		PGDatabase:     env("PG_DATABASE", "hris"),
@@ -135,6 +140,47 @@ func DefaultDataDir() string {
 	default:
 		return filepath.Join(".", "data")
 	}
+}
+
+// bundledPGBinariesDir mencari runtime PostgreSQL yang ikut dalam bundel:
+// folder `pgsql` di samping binary aplikasi (mis. bundle/api/pgsql) atau di
+// dalam DATA_DIR (pgsql yang dipasang installer terpisah). Kosong berarti
+// aplikasi memakai cache/unduhan otomatis seperti sebelumnya.
+func bundledPGBinariesDir(dataDir string) string {
+	var candidates []string
+	if exe, err := os.Executable(); err == nil {
+		exeDir := filepath.Dir(exe)
+		if resolved, err := filepath.EvalSymlinks(exeDir); err == nil {
+			exeDir = resolved
+		}
+		candidates = append(candidates, filepath.Join(exeDir, "pgsql"))
+	}
+	if dataDir != "" {
+		candidates = append(candidates, filepath.Join(dataDir, "pgsql"))
+	}
+	for _, dir := range candidates {
+		if IsPGRuntimeDir(dir) {
+			return dir
+		}
+	}
+	return ""
+}
+
+// IsPGRuntimeDir melaporkan apakah dir berisi runtime PostgreSQL hasil
+// ekstraksi yang siap dipakai (bin/postgres dan bin/pg_ctl).
+func IsPGRuntimeDir(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	has := func(names ...string) bool {
+		for _, name := range names {
+			if info, err := os.Stat(filepath.Join(dir, "bin", name)); err == nil && !info.IsDir() {
+				return true
+			}
+		}
+		return false
+	}
+	return has("postgres", "postgres.exe") && has("pg_ctl", "pg_ctl.exe")
 }
 
 // ListenAddress menentukan alamat dengar HTTP sesuai mode. HTTP_ADDR (bila

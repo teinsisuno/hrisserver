@@ -61,6 +61,15 @@ func Start(ctx context.Context, cfg Config) (*Runtime, error) {
 		return nil, err
 	}
 
+	binariesDir := cfg.BinariesDir
+	if binariesDir != "" {
+		prepared, err := prepareBinariesDir(binariesDir)
+		if err != nil {
+			return nil, err
+		}
+		binariesDir = prepared
+	}
+
 	for _, dir := range []string{
 		cfg.DataDir,
 		filepath.Join(cfg.DataDir, "logs"),
@@ -122,8 +131,8 @@ func Start(ctx context.Context, cfg Config) (*Runtime, error) {
 		StartTimeout(90 * time.Second).
 		StartParameters(StartParameters(cfg.Timezone)).
 		Logger(logger)
-	if cfg.BinariesDir != "" {
-		pgCfg = pgCfg.BinariesPath(cfg.BinariesDir)
+	if binariesDir != "" {
+		pgCfg = pgCfg.BinariesPath(binariesDir)
 	}
 
 	db := embeddedpostgres.NewDatabase(pgCfg)

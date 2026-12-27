@@ -16,6 +16,9 @@ web/node_modules/
 web/dist/
 /api/vendor/
 
+# hasil bundel distribusi (cmd/bundle)
+/bundle/
+
 # editor & OS
 Thumbs.db
 Desktop.ini

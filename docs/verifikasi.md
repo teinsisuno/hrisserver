@@ -816,3 +816,31 @@ Lingkungan eksekusi: Windows 10 amd64, Go 1.27.1, `CGO_ENABLED=0`, Node 24.21.0;
 - PostgreSQL tertanam: Job Object Windows `KILL_ON_JOB_CLOSE` agar postgres ikut mati bila proses induk dibunuh; `postmaster.pid` basi dibersihkan otomatis dan PID hidup menghasilkan error jelas; `hris migrate` menolak saat klien sedang berjalan.
 - Fallback WebView gagal: server lokal tetap hidup dan URL dibuka di browser default; pesan manual bila browser juga gagal; subcommand divalidasi sebelum memuat konfigurasi.
 - Uji gated dijalankan ulang setelah perbaikan: `TEST_EMBEDDED_PG=1 go test ./internal/pgrt ./internal/app -count=1` lulus (termasuk fallback browser dan postmaster.pid basi/hidup); `go test ./...` dan `go vet ./...` lulus.
+
+---
+
+## 18. Bundel PostgreSQL untuk client & server (27 Desember 2026)
+
+Perubahan agar runtime PostgreSQL ikut dalam bundel (khususnya mode client desktop) tanpa
+unduhan internet:
+
+- `internal/config`: `PG_BINARIES_DIR` eksplisit → deteksi otomatis `pgsql/` di samping binary
+  atau `DATA_DIR/pgsql` (`IsPGRuntimeDir`: `bin/postgres` + `bin/pg_ctl`).
+- `internal/pgrt`: validasi folder runtime bundel + penanda `bin/pg_ctl` (tanpa ekstensi) di
+  Windows agar `embedded-postgres` tidak mengunduh ulang arsip; error jelas bila folder tidak lengkap.
+- `cmd/bundle`: menyusun `bundle/{api/hris.exe, api/pgsql, api/.env(.example), web/dist, scripts/db}`
+  (opsi `--skip-web-build`, `-out`). `.gitignore` menambah `/bundle/`.
+- `api/.env.example`, `README.md`, `arsitektur.md` (§2.8, §4, §8.1), `desain-klien-server.md` (§5.10)
+  diperbarui.
+
+Bukti yang dijalankan:
+
+| Perintah / uji | Hasil |
+|---|---|
+| `cd api && go test ./... -count=1` | Lulus semua paket; termasuk `TestLoadDetectsBundledPGSQLInDataDir`, `TestIsPGRuntimeDir`, `TestPrepareBinariesDir` |
+| `cd api && go vet ./... && go build ./...` | Lulus |
+| `cd api && go run ./cmd/bundle -skip-web-build` | `bundle/api/hris.exe` (21,5 MB) + `bundle/api/pgsql` (bin `pg_ctl.exe`, `postgres.exe`, penanda `pg_ctl`) + `web/dist` + `scripts/db` + `.env` |
+| `cd bundle/api && APP_PORT=8097 DATA_DIR=<baru> ./hris.exe server` | `GET /api/v1/health` **200**; root menyajikan `web/dist`; 19 migrasi terpasang; proses postgres dari `bundle/api/pgsql/bin/postgres.exe`; **0 file** di `pgcache` (tidak mengunduh) |
+
+Belum diverifikasi di mesin ini: jendela WebView2 nyata mode `client` (sama dengan catatan §17);
+jalur `client` memakai `defaultStartDB` yang sama dengan server sehingga deteksi `pgsql/` berlaku identik.

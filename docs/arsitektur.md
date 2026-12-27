@@ -2,8 +2,11 @@
 
 Dokumen desain yang menjadi acuan kerja. Diturunkan dari `docs/catatanku.md` + keputusan
 pada sesi 26 November 2026, dengan bahan pembanding `docs/aplikasi-lama-hris-goserver.md`.
+Proyeksi mode **server & klien desktop**, sinkronisasi, dan update otomatis dirinci di
+[`desain-klien-server.md`](desain-klien-server.md); dokumen ini memuat ringkasan yang
+mengikat untuk keduanya.
 
-**Status:** rancangan disetujui arah. Belum ada kode yang mengikuti dokumen ini.
+**Status:** sebagian sudah diterapkan (F0–F4a, P0–P1); status per fase dan bukti ada di §8.
 **Sasaran:** fondasi (F0–F2) selesai dan terbukti sebelum modul bisnis ditulis.
 
 ---
@@ -23,6 +26,14 @@ pada sesi 26 November 2026, dengan bahan pembanding `docs/aplikasi-lama-hris-gos
 | K9 | Route frontend | **Tabel route eksplisit per engine** | `core.routes.js` & `supervisor.routes.js`; folder halaman tetap Nuxt-style |
 | K10 | Sesi | Cookie HttpOnly (dipertahankan dari aplikasi baru) | Engine tidak butuh token/header tambahan |
 | K11 | Kemandirian supervisor | **Tabel, hitungan, dan mekanisme sendiri** | Supervisor berjalan tanpa Core; Core hanya salah satu sumber data yang boleh ditarik |
+| K12 | Mode deployment | **Satu bundel, dua mode**: `server` (headless, LAN, melayani web + klien) dan `client` (desktop WebView, loopback, bisa offline); mode dipilih saat instalasi | Satu binary `hris server\|client`; mode hanya mengubah alamat dengar, layanan OS, ada tidaknya jendela, dan aktifnya worker sinkron — bukan engine, route, atau RBAC (desain D1–D4) |
+| K13 | Database | **PostgreSQL untuk semua lingkungan**, tertanam per node (server boleh memakai PostgreSQL eksternal); MySQL hanya sumber migrasi sekali jalan | Satu dialek (`pgx`); tidak ada MySQL/PostgreSQL eksternal yang wajib dipasang; PostgreSQL tertanam hanya mendengarkan `127.0.0.1`/socket (desain D9, U3) |
+| K14 | Sinkronisasi klien ↔ server | **Tingkat aplikasi, record-level**: push→pull dua arah terjadwal & manual; ID global berprefix `node_id`, `rev` per record; konflik tidak diresolve otomatis — superadmin memilih versi | Tabel `sync_*`, trigger outbox/changelog, layar konflik; semua data cabang (core, `sup_*`, IAM, berkas) ikut sinkron; klien terpasang ke tepat satu server (desain D5–D8, D12, D14, U1–U8) |
+| K15 | Update otomatis | Aplikasi memperbarui diri dari `https://uptd-apps.tein.my.id`: manifest bertanda tangan Ed25519 + sha256, backup sebelum migrasi, rollback bila gagal | Updater di dalam binary; klien mengunduh langsung dari internet, server bukan cermin paket (desain D11, D13) |
+
+> Rincian keputusan mode server/klien (D1–D14) dan usulan teknisnya (U1–U8) ada di
+> [`desain-klien-server.md`](desain-klien-server.md). Tabel di atas hanya ringkasan yang
+> berlaku bersama dokumen ini.
 
 ---
 
@@ -41,6 +52,12 @@ pada sesi 26 November 2026, dengan bahan pembanding `docs/aplikasi-lama-hris-gos
 6. **Data yang diaudit dibekukan sebagai milik auditor.** Supervisor menyimpan datanya sendiri di
    `sup_*` (salinan dari Core atau hasil impor Excel). Perubahan di Core tidak mengubah angka
    audit; yang terjadi hanyalah penandaan `stale` (lihat §2.4).
+7. **Satu pintu data lintas mesin: HTTP(S) API.** Klien tidak pernah membuka koneksi database ke
+   server; sinkronisasi lewat `/api/v1/sync/*` dengan device token dan TLS bersertifikat dipin.
+   PostgreSQL tertanam (server maupun klien) hanya mendengarkan `127.0.0.1`/socket.
+8. **Kedua mode menjalankan aplikasi yang sama.** Mode (`server`/`client`) hanya mengubah alamat
+   dengar, layanan OS/autostart, ada tidaknya jendela, dan aktif tidaknya worker sinkron — bukan
+   engine, modul, migrasi, UI, atau matriks izin.
 
 ---
 
@@ -64,9 +81,9 @@ pada sesi 26 November 2026, dengan bahan pembanding `docs/aplikasi-lama-hris-gos
 ### 2.2 Satu database, tabel terpisah
 
 ```text
-        satu aplikasi (1 proses Go)
+        satu aplikasi (1 biner Go: mode server / mode client)
                    │
-                   │  satu koneksi  (*sql.DB / *gorm.DB)
+                   │  satu koneksi  (*sql.DB via pgx)
                    ▼
         satu database PostgreSQL: hris
         ├── tabel CORE          (tanpa prefix)
@@ -81,6 +98,11 @@ pada sesi 26 November 2026, dengan bahan pembanding `docs/aplikasi-lama-hris-gos
 - Yang membedakan engine adalah **tabel mana yang disentuh**, bukan identitas koneksi.
 - `core.Deps` dan `supervisor.Deps` menerima pool yang sama; hanya modul yang tepat yang memakai
   tabel yang tepat.
+- **PostgreSQL tertanam per node** (klien selalu, server secara default) berjalan sebagai proses
+  anak di `DATA_DIR/pgdata/` dan hanya mendengarkan `127.0.0.1` atau socket. Server boleh memakai
+  PostgreSQL eksternal lewat `DATABASE_DSN` (`PG_EMBEDDED=false`); skema dan kodenya sama.
+- Tabel `sync_*` (§2.8) adalah metadata protokol sinkron antar-node, bukan tabel engine; keduanya
+  berada di database yang sama.
 
 Karena database tidak lagi menahan apa pun, pemisahan ditegakkan di kode dan diuji:
 
@@ -209,6 +231,50 @@ Aturan yang mengikat:
    audit berbasis Excel tetap bisa dijalankan.
 6. Diuji: pipeline supervisor harus lulus pada database yang **hanya berisi tabel `sup_*`**
    (tanpa tabel Core). Tes ini yang menjaga kemandirian tetap nyata, bukan sekadar niat.
+
+### 2.8 Mode deployment: server dan klien desktop
+
+Aplikasi yang sama diproyeksikan berjalan dalam **dua mode deployment** dari satu bundel dan satu
+binary `hris` (K12–K15). Ini bukan engine ketiga: dua engine (`core`, `supervisor`), modul,
+migrasi, UI, dan matriks izinnya tetap sama di kedua mode. Rincian lengkap ada di
+[`desain-klien-server.md`](desain-klien-server.md); fase pengerjaannya di §8.1.
+
+| | Mode `server` | Mode `client` (desktop) |
+|---|---|---|
+| Peran | pusat data cabang; melayani web LAN dan para klien | aplikasi desktop utama untuk kerja di lapangan/offline |
+| Bentuk | `hris server` — headless, tanpa jendela (data tetap bisa dibuka lewat browser ke `http://127.0.0.1:APP_PORT` atau LAN) | `hris client` — HTTP lokal + jendela WebView menunjuk `http://127.0.0.1:<port>` |
+| Alamat dengar | `0.0.0.0:APP_PORT` | **hanya loopback** `127.0.0.1` (`HTTP_ADDR` non-loopback dipaksa loopback) |
+| Database | PostgreSQL tertanam di `DATA_DIR`; PostgreSQL eksternal opsional (`PG_EMBEDDED=false` + `DATABASE_DSN`) | PostgreSQL tertanam lokal, satu per komputer |
+| Akses fitur | penuh | **penuh saat offline**; batasnya hanya RBAC |
+| Sinkronisasi | melayani `/api/v1/sync/*`; tidak pernah memulai koneksi ke klien | worker sinkron push→pull ke **tepat satu** alamat server hasil pairing |
+| Layanan OS | nanti Windows service / unit systemd, autostart saat boot | dijalankan pengguna; satu instance per komputer (`client.lock`) |
+| Folder data | `DATA_DIR` (default `%ProgramData%\HRIS` / `/var/lib/hris`) berisi `pgdata/`, `storage/`, `logs/`, konfigurasi | sama, **per komputer** — semua akun OS memakai data dan `node_id` yang sama |
+
+Aturan yang mengikat untuk kedua mode:
+
+1. **Bukan engine baru.** Path engine tetap `/api/v1/core/*` dan `/api/v1/supervisor/*`. Klien
+   adalah node dari cabang yang sama (K2 tetap); ia tidak membuka cabang kedua dan tidak terhubung
+   ke lebih dari satu server.
+2. **API HTTP satu-satunya pintu.** Klien tidak pernah konek ke PostgreSQL server; server tidak
+   pernah memulai koneksi ke klien. Komunikasi antar-mesin wajib HTTPS dengan sertifikat server
+   yang dipin klien saat pairing.
+3. **Data yang diaudit dan data produksi sama di kedua mode.** Semua tabel data cabang (core,
+   `sup_*`, IAM, setting, berkas) ikut sinkron; yang tidak ikut hanya metadata sync lokal, cookie
+   sesi, dan konfigurasi node.
+4. **Mode ditentukan saat instalasi** dan disimpan di konfigurasi; tidak ada perpindahan mode
+   tanpa instalasi ulang/reset. Satu binary yang sama menjalankan keduanya (`hris server`,
+   `hris client`, `hris migrate`).
+5. **Konflik sinkron bukan bug otomatis.** Bila record diubah di dua node, kedua versi disimpan
+   dan superadmin memilih versi yang dipakai lewat layar konflik; tidak ada data yang hilang
+   diam-diam. Pelanggaran kunci unik ditolak di klien asal (`unique_violation`).
+6. **Runtime PostgreSQL ikut bundel untuk kedua mode.** Bundel (`go run ./cmd/bundle` → `bundle/`)
+   berisi `api/pgsql/` di samping binary; aplikasi mendeteksinya otomatis, sehingga mode klien
+   dan server tidak memasang PostgreSQL terpisah dan tidak mengunduh apa pun saat instalasi.
+   Urutan pencarian: `PG_BINARIES_DIR` → `pgsql/` di samping binary → `DATA_DIR/pgsql` →
+   unduh otomatis (khusus pengembangan).
+
+**Status:** P0 (PostgreSQL) dan P1 (PostgreSQL tertanam + binary dua mode) sudah dikerjakan;
+sinkronisasi/pairing (P2–P4), installer & layanan OS (P5), dan update otomatis (P6) belum.
 
 ---
 
@@ -377,19 +443,28 @@ Keputusan lengkap, termasuk alasan bentuk tabel `users` dan aturan scope work ba
 D:\hrisserver\
 ├── api/
 │   ├── cmd/
-│   │   ├── server/               # entrypoint tunggal (dua engine dalam satu proses)
-│   │   ├── migrate/              # jalankan scripts/db/*.sql + catat schema_migrations
+│   │   ├── hris/                 # binary utama: `hris server|client|migrate` (P1)
+│   │   ├── server/               # alias lama mode server (dipakai skrip/uji lama)
+│   │   ├── migrate/              # runner migrasi mandiri (kompatibel lama)
+│   │   ├── mysql2pg/             # alat sekali jalan: salin data MySQL lama → PostgreSQL + verifikasi
+│   │   ├── bundle/               # susun bundel client/server: hris.exe + web/dist + migrasi + runtime PostgreSQL (api/pgsql)
 │   │   └── routedump/            # cetak route × resource × bit × engine
 │   ├── internal/
+│   │   ├── app/                  # siklus hidup server/client: PG → migrasi → HTTP → jendela → shutdown
+│   │   ├── pgrt/                 # runtime PostgreSQL tertanam (127.0.0.1, data dir di DATA_DIR/pgdata)
+│   │   ├── desktop/              # jendela WebView per OS (Windows go-webview2; Linux webview_go/xdg-open)
+│   │   ├── instancelock/         # kunci instance klien tunggal per komputer (`client.lock`)
+│   │   ├── migrate/              # runner migrasi PostgreSQL + pagar dialek
+│   │   ├── testdb/ · integration/ # harness uji terhadap PostgreSQL nyata (gated TEST_DATABASE_DSN)
 │   │   ├── auth/                 # login, sesi cookie, muat user + izin, engine access
-│   │   │   ├── auth.go           # Manager: issue/parse sesi, Require
+│   │   │   ├── manager.go        # Manager: issue/parse sesi, Require
 │   │   │   ├── permission.go     # Bits{V,C,U,D}, normalisasi, Require(resource, bit)
 │   │   │   ├── engine.go         # RequireEngine("core"|"supervisor"), RequireSwitch
 │   │   │   └── handlers.go       # login/logout/me (me memuat matriks izin + engine)
 │   │   ├── config/
-│   │   │   └── config.go         # BRANCH_ID, CORE_DSN, SUPERVISOR_DSN, WEB_DIR, STORAGE_*
+│   │   │   └── config.go         # BRANCH_ID, mode, DATA_DIR, PG_EMBEDDED/DATABASE_DSN, HTTP_ADDR, WEB_DIR, STORAGE_*
 │   │   ├── db/
-│   │   │   └── db.go             # satu pool koneksi PostgreSQL (satu DSN)
+│   │   │   └── db.go             # satu pool PostgreSQL (pgx) per node
 │   │   ├── engine/
 │   │   │   ├── engine.go         # konstanta Engine, Context, From(ctx)
 │   │   │   ├── core/             # core.Deps{DB, Cfg, Auth}, kebijakan cabang
@@ -397,8 +472,10 @@ D:\hrisserver\
 │   │   ├── httpx/                # Data, Error, Validation, Forbidden, Page, dsb.
 │   │   ├── audit/                # penulis audit_logs (dipakai modul core)
 │   │   ├── domain/               # periode, work_base scope, penempatan (dipakai Core)
+│   │   ├── sync/                 # (P2–P4, belum ada) mesin sinkron + protokol /api/v1/sync/*
+│   │   ├── updater/              # (P6, belum ada) update otomatis: manifest bertanda tangan, staging, rollback
 │   │   ├── router/
-│   │   │   └── router.go         # middleware + mount dua engine + SPA
+│   │   │   └── router.go         # middleware + mount dua engine + SPA (+ /api/v1/sync/* di P2)
 │   │   │                         # (dipecah core.go/supervisor.go saat modul bertambah)
 │   │   └── modules/
 │   │       ├── core/
@@ -435,11 +512,11 @@ D:\hrisserver\
 │   └── .env
 ├── web/
 ├── scripts/
-│   ├── db/                       # migrasi/skema core & sup, seed role, data uji
+│   ├── db/                       # 19 migrasi PostgreSQL (core, sup, IAM, seed, data uji)
 │   ├── migrate/                  # rbac-map.json, migrasi data, laporan diff
 │   └── verify/                   # smoke, sweep, page-sweep
-├── local/ · storage/{core,supervisor}/ · docs/
-└── README.md
+├── docs/ · README.md
+└── DATA_DIR (di luar repo)       # pgdata/, storage/, logs/, konfigurasi — %ProgramData%\HRIS / /var/lib/hris
 ```
 
 ### 4.1 Batas kepemilikan file (aturan kerja)
@@ -610,6 +687,25 @@ Aturan yang mengikat: komponen **tidak memanggil API** dan **tidak menyimpan log
 gaya hanya dari `styles/components.css`; semua komponen didaftarkan global lewat
 `components/index.js`, sehingga halaman tidak menulis blok `import`.
 
+### 5.5 UI tambahan untuk mode klien & sinkron (rencana P2–P6)
+
+Kedua mode memakai SPA yang sama. Yang direncanakan bertambah, mengikuti
+[`desain-klien-server.md`](desain-klien-server.md) §5.11:
+
+- **Wizard pairing** saat klien pertama dibuka: alamat server + kode pairing, status
+  koneksi/sertifikat; setelah berhasil, baru layar login lokal.
+- **Status sinkron** (topbar/bilah status, kedua mode): online/offline, waktu sinkron terakhir,
+  jumlah perubahan menunggu, konflik terbuka, tombol **"Sinkronkan sekarang"**, versi aplikasi
+  + tombol "Periksa pembaruan".
+- **Layar konflik sinkronisasi** (khusus superadmin): daftar konflik, perbandingan versi server
+  vs klien per kolom, tombol "Pakai versi server" / "Pakai versi klien".
+- **Node terdaftar** (server, superadmin): daftar klien, `node_id`, sinkron terakhir, buat kode
+  pairing, cabut pairing.
+- **Update**: notifikasi versi baru, catatan rilis, tombol pasang/mulai ulang, status rollback.
+
+Semua tombol/menu mengikuti izin yang sama (`UiActionButton`/`v-can`); resource izin barunya
+diajukan lewat katalog `permissions` (mis. `sync.node`, `sync.conflict`) — bukan engine baru.
+
 ---
 
 ## 6. Kontrak API & middleware
@@ -629,11 +725,30 @@ POST   /api/v1/supervisor/dataset/{id}/import      (impor Excel; ada /preview)
 POST   /api/v1/supervisor/dataset/{id}/calculate   (hitung ulang)
 POST   /api/v1/supervisor/dataset/{id}/lock        (bekukan hasil)
 GET    /api/v1/supervisor/reconcile?period_id=…    (bandingkan dengan Core)
+
+# Protokol antar-node klien ↔ server (P2–P4; bukan endpoint engine — lihat catatan di bawah)
+POST   /api/v1/sync/pair
+POST   /api/v1/sync/push
+GET    /api/v1/sync/pull?after_seq=…
+GET    /api/v1/sync/bootstrap?after_seq=…
+POST   /api/v1/sync/blob/{sha256}
+GET    /api/v1/sync/conflicts
+POST   /api/v1/sync/conflicts/{id}/resolve
+POST   /api/v1/sync/upgrade-check
 ```
 
 - Engine **selalu** ada di path API. Tidak ada header `X-Engine-Mode` (path sudah otoritatif);
   header hanya dipakai aplikasi mobile bila nanti dibutuhkan.
 - `/storage/{core|supervisor}/...` mengikuti pemisahan yang sama.
+- **`/api/v1/sync/*` adalah pengecualian sadar** atas aturan "engine selalu di path": ia
+  protokol antar-node (klien ↔ server), bukan endpoint engine core/supervisor. Autentikasinya
+  device token (bukan cookie sesi); otorisasinya memeriksa ulang RBAC aktor di server memakai
+  kebijakan tabel per engine (`sync_table_policy` → resource + bit). Detail kontrak:
+  [`desain-klien-server.md`](desain-klien-server.md) §5.4–§5.6.
+- Antara klien dan server hanya lewat **HTTPS** dengan sertifikat server yang dipin klien saat
+  pairing; klien tidak pernah membuka koneksi database ke server (K13, K14).
+- Di mode klien, seluruh endpoint engine dilayani proses lokal yang sama di `127.0.0.1`; UI
+  tidak membedakan mode.
 
 ### 6.2 Rantai middleware
 
@@ -647,6 +762,9 @@ recoverer → requestLog → securityHeaders → cors
 ```
 
 Urutan ini mengikat: engine harus diperiksa sebelum izin, karena matriks izin berbeda per engine.
+
+Pengecualian: `/api/v1/sync/*` (P2–P4) dipasang di luar group `/core` dan `/supervisor`, tidak
+melewati middleware sesi cookie/engine guard, dan memakai device token + kebijakan tabel (§6.1).
 
 ### 6.3 Bentuk respons
 
@@ -704,6 +822,11 @@ sumber ditentukan auditor — periode supervisor (sup_periods) + work base
                         └─► temuan → sup_findings → laporan & ekspor
 ```
 
+Kedua mode menjalankan alur yang sama. Di mode klien, seluruh alur di atas berjalan penuh secara
+offline terhadap PostgreSQL lokal; perubahan masuk outbox dan tersinkron ke server lewat protokol
+§6.1, lalu tersebar ke klien lain lewat pull. RBAC tetap berlaku di klien dan diperiksa ulang di
+server saat push.
+
 ---
 
 ## 8. Fase kerja
@@ -737,6 +860,26 @@ Bukti ada di [`verifikasi.md`](verifikasi.md); keputusan IAM di
 [`rencana-data-master.md`](rencana-data-master.md); rencana tujuh item karyawan di
 [`rencana-karyawan.md`](rencana-karyawan.md). Item karyawan 2–7 belum.
 
+### 8.1 Fase mode server & klien (PostgreSQL tertanam → sinkron → installer → updater)
+
+Rincian isi & kriteria selesai tiap fase ada di [`desain-klien-server.md`](desain-klien-server.md) §6.
+Fase ini melanjutkan F0–F4; modul bisnis F4–F6 boleh berjalan paralel, tetapi P2 tidak dimulai
+sebelum P0–P1 terbukti di kedua mode.
+
+| Fase | Isi | Status |
+|---|---|---|
+| P0 Migrasi PostgreSQL | Driver `pgx`, 19 migrasi & kueri modul ditulis ulang, `cmd/mysql2pg` untuk data lama | ✅ |
+| P1 PostgreSQL tertanam & satu binary | `internal/pgrt`, `hris server\|client\|migrate`, jendela WebView, lock instance klien | ✅ |
+| P2 Fondasi sync & pairing | Skema `sync_*` + kolom `rev` + trigger/outbox, ID global `node_id`, TLS + pairing, bootstrap snapshot, kebijakan tabel + RBAC push | ⬜ |
+| P3 Sinkron penuh | Semua tabel tersinkron, grup transaksi atomik, tombstone, `unique_violation` di klien asal, blob berkas, jadwal + tombol sinkron, status sinkron UI | ⬜ |
+| P4 Konflik & keputusan superadmin | `sync_conflicts`, grup ditahan sampai diputus, layar perbandingan & keputusan, distribusi keputusan, penanda konflik di klien | ⬜ |
+| P5 Installer & layanan OS | `.exe` Windows + `install.sh` Linux dengan pilih mode, Windows service/systemd, firewall, shortcut, wizard pairing, data klien per komputer, backup lokal & `hris restore` | ⬜ |
+| P6 Update otomatis | Updater, kontrak manifest bertanda tangan, staging + pasang saat restart, backup sebelum migrasi, rollback, gerbang `upgrade_required` | ⬜ |
+
+> Bundel awal untuk kedua mode — `hris.exe`, `web/dist`, `scripts/db`, dan runtime PostgreSQL
+> (`api/pgsql`) — sudah dapat dibuat dengan `go run ./cmd/bundle` (lihat README). Installer
+> `.exe`/`install.sh`, layanan OS, dan backup tetap bagian P5.
+
 ---
 
 ## 9. Asumsi yang perlu dikonfirmasi
@@ -762,6 +905,11 @@ Ditulis eksplisit supaya bisa dikoreksi sebelum F0. Nomor 1 dan 2 yang paling me
 8. **Bahasa kode:** identifier Inggris, label UI Indonesia (konsisten dengan aplikasi lama).
 9. **Periode supervisor tidak terikat periode Core.** Pemetaan `sup_periods` → `pay_periods`
    hanya diperlukan saat menarik data atau merekonsiliasi, dan boleh kosong.
+10. **Detail protokol sinkron & kemasan** belum ditetapkan pemilik produk (diserahkan ke
+    pembangun): bentuk payload push/pull, batas batch, isi trigger & tabel `sync_*`, format
+    file konfigurasi & subperintah CLI, pustaka runtime PostgreSQL tertanam, mekanisme
+    rollback update, serta gaya UI halaman pairing/sinkron/konflik. Daftar lengkap:
+    [`desain-klien-server.md`](desain-klien-server.md) §8.
 
 ---
 
@@ -778,3 +926,9 @@ Ditulis eksplisit supaya bisa dikoreksi sebelum F0. Nomor 1 dan 2 yang paling me
 | Supervisor tanpa data Core tidak teruji | Kemandirian hanya klaim | Tes pipeline pada database yang hanya berisi tabel `sup_*` |
 | Dokumen aturan tidak diperbarui | Selisih tidak bisa dijelaskan | Setiap perubahan aturan perhitungan wajib menyertakan perubahan dokumen di PR yang sama |
 | Cakupan modul terlalu besar sekaligus | Mengulang kegagalan sprint sebelumnya | F0–F3 sebagai gerbang; modul per domain, bukan sekaligus |
+| Konflik sinkron klien ↔ server / kunci unik bentrok | Data antar-node tidak konsisten atau hilang | Push/pull atomik per grup; dua versi konflik disimpan & diputus superadmin; `unique_violation` ditolak di klien asal lalu diperbaiki (`desain-klien-server.md` §5.6–§5.7) |
+| Klien dimodifikasi melewati RBAC | Perubahan tidak sah masuk server | Device token + pemeriksaan ulang RBAC aktor di server; penolakan tercatat dan tampil di status sinkron |
+| Update otomatis gagal di tengah jalan | Aplikasi tidak bisa start / data rusak | Manifest bertanda tangan + sha256, staging, backup sebelum migrasi, rollback ke versi sebelumnya (`desain-klien-server.md` §5.9) |
+
+Risiko khusus mode klien, sinkronisasi, PostgreSQL tertanam, dan kompatibilitas protokol versi
+selengkapnya ada di [`desain-klien-server.md`](desain-klien-server.md) §9.
